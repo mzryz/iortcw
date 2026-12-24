@@ -1063,6 +1063,11 @@ static qboolean R_LoadMDC( model_t *mod, int lod, void *buffer, const char *mod_
 		}
 		// done.
 
+		shader = ( md3Shader_t * )( (byte *)surf + surf->ofsShaders );
+		if ( surf->numShaders < 1 || tr.shaders[shader->shaderIndex]->sort <= SS_SEE_THROUGH ) {
+			R_SortIntoStrips( ( int * )( (byte *)surf + surf->ofsTriangles ), surf->numTriangles * 3, surf->numVerts );
+		}
+
 		// find the next surface
 		surf = ( mdcSurface_t * )( (byte *)surf + surf->ofsEnd );
 	}
@@ -1260,6 +1265,11 @@ static qboolean R_LoadMD3( model_t *mod, int lod, void *buffer, const char *mod_
 
 		}
 		// done.
+
+		shader = ( md3Shader_t * )( (byte *)surf + surf->ofsShaders );
+		if ( surf->numShaders < 1 || tr.shaders[shader->shaderIndex]->sort <= SS_SEE_THROUGH ) {
+			R_SortIntoStrips( ( int * )( (byte *)surf + surf->ofsTriangles ), surf->numTriangles * 3, surf->numVerts );
+		}
 
 		// find the next surface
 		surf = ( md3Surface_t * )( (byte *)surf + surf->ofsEnd );
@@ -1793,6 +1803,10 @@ static qboolean R_LoadMDS( model_t *mod, void *buffer, const char *mod_name ) {
 			for ( j = 0; j < surf->numBoneReferences; j++, boneref++ ) {
 				*boneref = LittleLong( *boneref );
 			}
+		}
+
+		if ( tr.shaders[surf->shaderIndex]->sort <= SS_SEE_THROUGH ) {
+			R_SortIntoStrips( ( int * )( (byte *)surf + surf->ofsTriangles ), surf->numTriangles * 3, surf->numVerts );
 		}
 
 		// find the next surface

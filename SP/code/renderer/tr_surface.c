@@ -230,6 +230,19 @@ static void RB_SurfacePolychain( srfPoly_t *p ) {
 		numv++;
 	}
 
+	// the same two triangles as below, but in the order of a strip
+	if ( p->numVerts == 4 ) {
+		glIndex_t *index = &tess.indexes[tess.numIndexes];
+
+		index[0] = tess.numVertexes + 1;
+		index[1] = index[4] = tess.numVertexes + 2;
+		index[2] = index[3] = tess.numVertexes;
+		index[5] = tess.numVertexes + 3;
+		tess.numIndexes += 6;
+		tess.numVertexes = numv;
+		return;
+	}
+
 	// generate fan indexes into the tess array
 	for ( i = 0; i < p->numVerts - 2; i++ ) {
 		tess.indexes[tess.numIndexes + 0] = tess.numVertexes;

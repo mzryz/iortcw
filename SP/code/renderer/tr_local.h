@@ -1227,6 +1227,9 @@ extern cvar_t	*r_bakePage;	// size of those textures: 512 or 1024
 extern cvar_t	*r_bakeDetail;	// how much of the walls' detail to keep at least, 1 = all
 
 extern cvar_t	*r_occlude;		// leave out what is hidden behind walls
+extern cvar_t	*r_strips;		// sort triangles into long strips when loading
+
+void R_SortIntoStrips( int *indexes, int numIndexes, int numVerts );
 void R_HideSurfaces( int first );
 qboolean R_ModelHidden( const trRefEntity_t *ent );
 void R_ReportHidden( void );
