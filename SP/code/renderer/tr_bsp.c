@@ -2256,6 +2256,10 @@ void RE_LoadWorldMap( const char *name ) {
 	// only set tr.world now that we know the entire level has loaded properly
 	tr.world = &s_worldData;
 
+#ifdef USE_NATIVE_X11
+	R_BakeLight( tr.world );
+#endif
+
 	// reset fog to world fog (if present)
 //	R_SetFog(FOG_CMD_SWITCHFOG, FOG_MAP,20,0,0,0,0);
 

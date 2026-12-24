@@ -183,6 +183,14 @@ qboolean SNDDMA_Init(void);
 // gets the current DMA position
 int		SNDDMA_GetDMAPos(void);
 
+#ifdef USE_NATIVE_X11
+// how far to mix ahead of that
+int		SNDDMA_MaxAhead( void );
+
+// everything before endtime has been mixed
+void	SNDDMA_Mixed( int endtime );
+#endif
+
 // shutdown the DMA xfer.
 void	SNDDMA_Shutdown(void);
 

@@ -2761,6 +2761,49 @@ shader_t *R_FindShader( const char *name, int lightmapIndex, qboolean mipRawImag
 }
 
 
+#ifdef USE_NATIVE_X11
+/*
+====================
+R_BakedShader
+
+One that draws a texture that has the light in it already.  Surfaces share it if
+they behave the same.
+====================
+*/
+shader_t *R_BakedShader( const shader_t *original, image_t *image, int page ) {
+	char		name[MAX_QPATH];
+	int			hash;
+	shader_t	*sh;
+
+	Com_sprintf( name, sizeof( name ), "*baked%d_%d_%x_%x_%d%d", page, original->cullType,
+		original->surfaceFlags, original->contentFlags, original->noFog, original->stages[0]->isFogged );
+	hash = generateHashValue( name );
+	for ( sh = hashTable[hash] ; sh ; sh = sh->next ) {
+		if ( !strcmp( sh->name, name ) && sh->stages[0] && sh->stages[0]->bundle[0].image[0] == image ) {
+			return sh;
+		}
+	}
+
+	R_WaitForRenderThread();
+	InitShader( name, LIGHTMAP_NONE );
+	shader.needsNormal = qtrue;
+	shader.needsST1 = qtrue;
+	shader.needsST2 = qtrue;
+	shader.needsColor = qtrue;
+	shader.cullType = original->cullType;
+	shader.surfaceFlags = original->surfaceFlags;
+	shader.contentFlags = original->contentFlags;
+	shader.sort = original->sort;
+	shader.noFog = original->noFog;
+	stages[0].bundle[0].image[0] = image;
+	stages[0].active = qtrue;
+	stages[0].isFogged = original->stages[0]->isFogged;
+	stages[0].rgbGen = CGEN_EXACT_VERTEX;		// see R_StretchArea
+	stages[0].stateBits = GLS_DEFAULT;
+	return FinishShader();
+}
+#endif
+
 qhandle_t RE_RegisterShaderFromImage( const char *name, int lightmapIndex, image_t *image, qboolean mipRawImage ) {
 	int hash;
 	shader_t    *sh;

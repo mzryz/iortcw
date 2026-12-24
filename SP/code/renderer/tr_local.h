@@ -1211,6 +1211,15 @@ extern cvar_t   *r_inGameVideo;             // controls whether in game video sh
 extern cvar_t   *r_fastsky;             // controls whether sky should be cleared or drawn
 #ifdef USE_NATIVE_X11
 extern cvar_t	*r_smp;			// draw on another processor
+extern cvar_t	*r_bakeLight;	// multiply the light into the walls' textures: 1 = 16 bit, 2 = 32 bit
+extern cvar_t	*r_bakeMegs;	// texture memory to use for that
+extern cvar_t	*r_bakePage;	// size of those textures: 512 or 1024
+extern cvar_t	*r_bakeDetail;	// how much of the walls' detail to keep at least, 1 = all
+
+void R_BakeLight( world_t *world );
+void RB_CountBakedPages( void );
+void R_ReportBakedPages( void );
+shader_t *R_BakedShader( const shader_t *original, image_t *image, int page );
 extern cvar_t	*r_skyCull;		// don't send sky triangles that are out of view
 extern cvar_t	*r_clearOrder;	// when to clear depth relative to setting up a 3D view
 #endif

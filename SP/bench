@@ -1,7 +1,6 @@
 #!/bin/ksh
 # Rebuild, then replay three recorded walks (demos) and report the frame rates.
 # Nothing waits for the monitor, so the window stays still or black meanwhile.
-# Skip the build with: NOBUILD=1 ./bench
 cd `dirname $0` || exit 1
 umask 022
 HERE=`pwd`
@@ -15,7 +14,7 @@ export DISPLAY
 [ -n "$NOBUILD" ] || ./b || exit 1
 mkdir -p $OUT || exit 1
 
-ARGS="+set fs_basepath $RTCW +set com_introplayed 1 +set com_recommendedSet 1 +set sv_pure 0 +set vm_cgame 0 +set vm_game 0 +set vm_ui 0 +set r_fullscreen 0 +set r_mode 3 +set com_maxfps 0 +set timedemo 1 +set nextdemo quit +set r_noSwap 1 +set r_picmip 1 +set r_picmip2 2 +set r_texturebits 32 +set r_dynamiclight 0"
+ARGS="+set fs_basepath $RTCW +set com_introplayed 1 +set com_recommendedSet 1 +set sv_pure 0 +set vm_cgame 0 +set vm_game 0 +set vm_ui 0 +set r_fullscreen 0 +set r_mode 3 +set com_maxfps 0 +set timedemo 1 +set nextdemo quit +set r_noSwap 1 +set r_picmip 1 +set r_picmip2 2 +set r_texturebits 32 +set r_dynamiclight 0 +set r_bakeLight 0"
 
 # run NAME DEMO [settings]
 run() {
@@ -48,9 +47,9 @@ for demo in forest village1 escape2; do
 done
 
 # note which functions use the time
-IORTCW_PROFILE=$OUT/forest.prof
+IORTCW_PROFILE=$OUT/escape2.prof
 export IORTCW_PROFILE
-run forest-prof forest +set r_smp 1
+run escape2-prof escape2 +set r_smp 1
 unset IORTCW_PROFILE
 
 # a picture of each level, to see that it's drawn correctly

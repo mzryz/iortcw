@@ -1643,6 +1643,10 @@ const void  *RB_SwapBuffers( const void *data ) {
 
 	cmd = (const swapBuffersCommand_t *)data;
 
+#ifdef USE_NATIVE_X11
+	RB_CountBakedPages();
+#endif
+
 	// we measure overdraw by reading back the stencil buffer and
 	// counting up the number of increments that have happened
 #ifndef USE_OPENGLES

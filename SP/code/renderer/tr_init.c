@@ -156,6 +156,10 @@ cvar_t  *r_shownormals;
 cvar_t  *r_finish;
 #ifdef USE_NATIVE_X11
 cvar_t	*r_smp;
+cvar_t	*r_bakeLight;
+cvar_t	*r_bakeMegs;
+cvar_t	*r_bakePage;
+cvar_t	*r_bakeDetail;
 cvar_t	*r_skyCull;
 cvar_t	*r_clearOrder;
 #endif
@@ -1213,6 +1217,10 @@ void R_Register( void ) {
 #ifdef USE_NATIVE_X11
 	r_smp = ri.Cvar_Get( "r_smp", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_skyCull = ri.Cvar_Get( "r_skyCull", "1", 0 );
+	r_bakeLight = ri.Cvar_Get( "r_bakeLight", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	r_bakeMegs = ri.Cvar_Get( "r_bakeMegs", "48", CVAR_ARCHIVE | CVAR_LATCH );
+	r_bakePage = ri.Cvar_Get( "r_bakePage", "512", CVAR_ARCHIVE | CVAR_LATCH );
+	r_bakeDetail = ri.Cvar_Get( "r_bakeDetail", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_clearOrder = ri.Cvar_Get( "r_clearOrder", "2", 0 );
 #endif
 
@@ -1554,6 +1562,7 @@ void RE_Shutdown( qboolean destroyWindow ) {
 
 #ifdef USE_NATIVE_X11
 	R_StopRenderThread();
+	R_ReportBakedPages();
 #endif
 
 	R_DoneFreeType();

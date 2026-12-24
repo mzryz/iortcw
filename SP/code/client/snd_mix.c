@@ -47,6 +47,7 @@ static qboolean mixWhileDrawing;		// there is a processor for each of the three
 
 static void S_MixJob( void ) {
 	S_PaintChannels( mix.endtime );
+	SNDDMA_Mixed( mix.endtime );
 }
 
 void S_StartMixer( void ) {

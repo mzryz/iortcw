@@ -22,26 +22,133 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // irix_snd.c -- sound output through the IRIX Audio Library
 //
-// The mixer expects a ring buffer that hardware reads from.  Here the "DMA
-// pointer" is the point up to which the ring has been handed to the Audio
-// Library, whose queue is topped up once per frame.  That needs no callback
-// thread, and running dry gives silence instead of a looping fragment.
+// The mixer expects a ring buffer that hardware reads from.  Here a thread
+// hands the ring to the Audio Library a little at a time, so that a slow frame
+// doesn't interrupt the sound as long as enough was mixed ahead.  It stops at
+// the end of what has been mixed, which gives silence instead of old sound.
 
+#include <pthread.h>
 #include <stdlib.h>
+#include <sys/time.h>
+#include <time.h>
 
 #include "../qcommon/q_shared.h"
 #include "../client/snd_local.h"
 #include "../client/client.h"
-
-#ifdef __sgi
-
-#include <dmedia/audio.h>
+#include "worker.h"
 
 #define RING_FRAMES	16384	// must exceed s_mixahead at the highest rate
+#define FEED_MSEC	10
 
-static ALport	alPort;
-static int		ringPos;		// next frame of the ring to hand over
 static int		queueTarget;	// frames to keep queued
+
+// Output_Open sets dma.speed and queueTarget.  Output_Write never has to wait,
+// as the queue has room for twice the target.
+static qboolean	Output_Open( int speed, int latency );
+static int		Output_Filled( void );
+static void		Output_Write( const short *frames, int count );
+static void		Output_Close( void );
+
+static qboolean	isOpen;
+static worker_t	*feeder;
+static volatile int stopFeeding;
+
+static pthread_mutex_t feedLock = PTHREAD_MUTEX_INITIALIZER;
+// these belong to whoever has the lock
+static int		ringPos;		// next frame of the ring to hand over
+static int		ringEnd;		// where the mixed sound ends
+static struct {
+	qboolean	started;
+	double		dry;			// when the queue was found empty, or 0
+	qboolean	nothingMixed;	// it was the game that was late
+	int			lateGame, lateFeeder;
+	double		longest;
+} gaps;
+
+static double Msec( void )
+{
+	struct timeval tv;
+
+	gettimeofday( &tv, NULL );
+	return tv.tv_sec * 1000.0 + tv.tv_usec / 1000.0;
+}
+
+/*
+===============
+Feed
+
+Tops up the queue
+===============
+*/
+static void Feed( void )
+{
+	int filled, frames, mixed;
+
+	pthread_mutex_lock( &feedLock );
+
+	filled = Output_Filled();
+	frames = queueTarget - filled;
+	mixed = ( ringEnd - ringPos + RING_FRAMES ) % RING_FRAMES;
+	if( mixed > RING_FRAMES * 3 / 4 )
+		mixed = 0;		// already went past the end
+
+	if( filled <= 0 && gaps.started && !gaps.dry )
+	{
+		gaps.dry = Msec();
+		gaps.nothingMixed = !mixed;
+	}
+
+	if( frames > mixed )
+		frames = mixed;
+
+	if( frames > 0 )
+	{
+		if( gaps.dry )
+		{
+			double length = Msec() - gaps.dry;
+
+			// longer ones are levels being loaded
+			if( length < 1000 )
+			{
+				if( gaps.nothingMixed )
+					gaps.lateGame++;
+				else
+					gaps.lateFeeder++;
+				if( length > gaps.longest )
+					gaps.longest = length;
+			}
+			gaps.dry = 0;
+		}
+		gaps.started = qtrue;
+	}
+
+	while( frames > 0 )
+	{
+		int count = RING_FRAMES - ringPos;
+
+		if( count > frames )
+			count = frames;
+
+		Output_Write( (short *)dma.buffer + ringPos * 2, count );
+		ringPos = ( ringPos + count ) % RING_FRAMES;
+		frames -= count;
+	}
+
+	pthread_mutex_unlock( &feedLock );
+}
+
+static void FeedLoop( void )
+{
+	struct timespec pause;
+
+	pause.tv_sec = 0;
+	pause.tv_nsec = FEED_MSEC * 1000000;
+	while( !stopFeeding )
+	{
+		Feed();
+		nanosleep( &pause, NULL );
+	}
+}
 
 /*
 ===============
@@ -51,19 +158,146 @@ SNDDMA_Init
 qboolean SNDDMA_Init( void )
 {
 	cvar_t *s_alSpeed, *s_alLatency;
-	ALconfig config;
-	ALpv param;
-	int speed, latency;
 
-	if( alPort )
+	if( isOpen )
 		return qtrue;
 
 	s_alSpeed = Cvar_Get( "s_alSpeed", "22050", CVAR_ARCHIVE | CVAR_LATCH );
 	s_alLatency = Cvar_Get( "s_alLatency", "80", CVAR_ARCHIVE | CVAR_LATCH );
 
-	speed = Com_Clamp( 8000, 48000, s_alSpeed->integer );
-	// Must stay well below s_mixahead (200ms), as that's all that gets mixed
-	latency = Com_Clamp( 20, 150, s_alLatency->integer );
+	if( !Output_Open( Com_Clamp( 8000, 48000, s_alSpeed->integer ),
+		Com_Clamp( 20, 150, s_alLatency->integer ) ) )
+		return qfalse;
+
+	dma.channels = 2;
+	dma.samplebits = 16;
+	dma.isfloat = qfalse;
+	dma.fullsamples = RING_FRAMES;
+	dma.samples = RING_FRAMES * dma.channels;
+	dma.submission_chunk = 1;
+	dma.buffer = calloc( dma.samples, sizeof( short ) );
+	if( !dma.buffer )
+	{
+		Output_Close();
+		return qfalse;
+	}
+
+	ringPos = ringEnd = 0;
+	Com_Memset( &gaps, 0, sizeof( gaps ) );
+	isOpen = qtrue;
+
+	stopFeeding = 0;
+	feeder = Worker_Create( "Sound output", FeedLoop );
+	if( feeder )
+		Worker_Run( feeder );
+
+	return qtrue;
+}
+
+/*
+===============
+SNDDMA_GetDMAPos
+===============
+*/
+int SNDDMA_GetDMAPos( void )
+{
+	int pos;
+
+	if( !isOpen )
+		return 0;
+
+	if( !feeder )
+		Feed();
+
+	pthread_mutex_lock( &feedLock );
+	pos = ringPos;
+	pthread_mutex_unlock( &feedLock );
+
+	return pos * dma.channels;
+}
+
+/*
+===============
+SNDDMA_Mixed
+
+Everything before endtime is ready to be played.  May be called by the mixer's
+thread.
+===============
+*/
+void SNDDMA_Mixed( int endtime )
+{
+	if( !isOpen )
+		return;
+
+	pthread_mutex_lock( &feedLock );
+	ringEnd = endtime % RING_FRAMES;
+	pthread_mutex_unlock( &feedLock );
+}
+
+/*
+===============
+SNDDMA_MaxAhead
+
+How far to mix ahead.  All of it is mixed again each frame, so this goes by how
+long frames have been taking lately.  What is in the queue comes on top.
+===============
+*/
+int SNDDMA_MaxAhead( void )
+{
+	static double last, peak;
+	double now = Msec(), frame = now - last;
+
+	last = now;
+	if( frame < 0 || frame > 500 )
+		frame = 0;
+	peak *= 0.99;
+	if( frame > peak )
+		peak = frame;
+
+	return dma.speed * Com_Clamp( 120, 200, 30 + peak * 1.5 ) / 1000;
+}
+
+/*
+===============
+SNDDMA_Shutdown
+===============
+*/
+void SNDDMA_Shutdown( void )
+{
+	if( !isOpen )
+		return;
+
+	stopFeeding = 1;
+	Worker_Destroy( feeder );
+	feeder = NULL;
+	isOpen = qfalse;
+
+	Com_Printf( "Sound output: %d gaps from slow frames, %d from a late thread, longest %.0f ms\n",
+		gaps.lateGame, gaps.lateFeeder, gaps.longest );
+
+	Output_Close();
+	free( dma.buffer );
+	dma.buffer = NULL;
+}
+
+void SNDDMA_BeginPainting( void )
+{
+}
+
+void SNDDMA_Submit( void )
+{
+}
+
+#ifdef __sgi
+
+#include <dmedia/audio.h>
+
+static ALport	alPort;
+
+static qboolean Output_Open( int speed, int latency )
+{
+	ALconfig config;
+	ALpv param;
 
 	param.param = AL_RATE;
 	param.value.ll = alDoubleToFixed( (double)speed );
@@ -102,99 +336,38 @@ qboolean SNDDMA_Init( void )
 		return qfalse;
 	}
 
-	dma.channels = 2;
-	dma.samplebits = 16;
-	dma.isfloat = qfalse;
 	dma.speed = speed;
-	dma.fullsamples = RING_FRAMES;
-	dma.samples = RING_FRAMES * dma.channels;
-	dma.submission_chunk = 1;
-	dma.buffer = calloc( dma.samples, sizeof( short ) );
-	if( !dma.buffer )
-	{
-		alClosePort( alPort );
-		alPort = NULL;
-		return qfalse;
-	}
-
-	ringPos = 0;
-
 	Com_Printf( "Audio Library: %d Hz stereo, %d frames queued\n", speed, queueTarget );
 	return qtrue;
 }
 
-/*
-===============
-SNDDMA_GetDMAPos
-===============
-*/
-int SNDDMA_GetDMAPos( void )
+static int Output_Filled( void )
 {
-	int frames, fillable;
-
-	if( !alPort )
-		return 0;
-
-	frames = queueTarget - alGetFilled( alPort );
-	fillable = alGetFillable( alPort );
-	if( frames > fillable )
-		frames = fillable;		// alWriteFrames would block
-
-	while( frames > 0 )
-	{
-		int count = RING_FRAMES - ringPos;
-
-		if( count > frames )
-			count = frames;
-
-		alWriteFrames( alPort, (short *)dma.buffer + ringPos * dma.channels, count );
-		ringPos = ( ringPos + count ) % RING_FRAMES;
-		frames -= count;
-	}
-
-	return ringPos * dma.channels;
+	return alGetFilled( alPort );
 }
 
-/*
-===============
-SNDDMA_MaxAhead
-
-SNDDMA_GetDMAPos never takes more than this from the ring at once
-===============
-*/
-int SNDDMA_MaxAhead( void )
+static void Output_Write( const short *frames, int count )
 {
-	return queueTarget + 64;
+	alWriteFrames( alPort, (void *)frames, count );
 }
 
-/*
-===============
-SNDDMA_Shutdown
-===============
-*/
-void SNDDMA_Shutdown( void )
+static void Output_Close( void )
 {
-	if( !alPort )
-		return;
-
 	alClosePort( alPort );
 	alPort = NULL;
-	free( dma.buffer );
-	dma.buffer = NULL;
 }
 
 #else
 
 // Lets the rest of the native backend be built and tested on other systems.
-// With IORTCW_SOUND_FILE set, this acts as a device that takes the same amount of
-// sound each frame, and writes what it would have played to that file.
+// With IORTCW_SOUND_FILE set, this plays in real time to that file, with
+// silence wherever a real device would have run out.
 
-#define TEST_FRAMES		512
-#define TEST_RING		16384
+static FILE		*testFile;
+static double	testStart;
+static double	testWritten;
 
-static FILE *testFile;
-
-qboolean SNDDMA_Init( void )
+static qboolean Output_Open( int speed, int latency )
 {
 	const char *path = getenv( "IORTCW_SOUND_FILE" );
 
@@ -204,51 +377,39 @@ qboolean SNDDMA_Init( void )
 		return qfalse;
 	}
 
-	dma.channels = 2;
-	dma.samplebits = 16;
-	dma.isfloat = qfalse;
-	dma.speed = 22050;
-	dma.fullsamples = TEST_RING;
-	dma.samples = TEST_RING * 2;
-	dma.submission_chunk = 1;
-	dma.buffer = calloc( dma.samples, sizeof( short ) );
-	return dma.buffer != NULL;
+	dma.speed = speed;
+	queueTarget = speed * latency / 1000;
+	testStart = 0;
+	testWritten = 0;
+	return qtrue;
 }
 
-int SNDDMA_GetDMAPos( void )
+static int Output_Filled( void )
 {
-	static int position;
+	static const short silence[2];
+	double played;
 
-	if( !testFile )
+	if( !testStart )
 		return 0;
 
-	fwrite( (short *)dma.buffer + position * 2, 4, TEST_FRAMES, testFile );
-	position = ( position + TEST_FRAMES ) % TEST_RING;
-	return position * 2;
+	played = ( Msec() - testStart ) * dma.speed / 1000;
+	for( ; testWritten < played; testWritten++ )
+		fwrite( silence, 4, 1, testFile );
+	return (int)( testWritten - played );
 }
 
-int SNDDMA_MaxAhead( void )
+static void Output_Write( const short *frames, int count )
 {
-	return testFile ? 1764 + 64 : 0;
+	if( !testStart )
+		testStart = Msec();
+	fwrite( frames, 4, count, testFile );
+	testWritten += count;
 }
 
-void SNDDMA_Shutdown( void )
+static void Output_Close( void )
 {
-	if( testFile )
-	{
-		fclose( testFile );
-		testFile = NULL;
-		free( dma.buffer );
-		dma.buffer = NULL;
-	}
+	fclose( testFile );
+	testFile = NULL;
 }
 
 #endif
-
-void SNDDMA_BeginPainting( void )
-{
-}
-
-void SNDDMA_Submit( void )
-{
-}

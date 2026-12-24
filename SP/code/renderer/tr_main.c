@@ -59,6 +59,7 @@ surfaceType_t entitySurface = SF_ENTITY;
 glfog_t glfogsettings[NUM_FOGS];
 glfogType_t glfogNum = FOG_NONE;
 qboolean fogIsOn = qfalse;
+vec4_t fogColorNow;
 
 
 /*
@@ -95,6 +96,7 @@ void R_Fog( glfog_t *curfog ) {
 
 	qglFogi( GL_FOG_MODE, curfog->mode );
 	qglFogfv( GL_FOG_COLOR, curfog->color );
+	Vector4Copy( curfog->color, fogColorNow );
 	qglFogf( GL_FOG_DENSITY, curfog->density );
 	qglHint( GL_FOG_HINT, curfog->hint );
 

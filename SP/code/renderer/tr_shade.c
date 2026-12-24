@@ -1103,6 +1103,10 @@ static void ComputeTexCoords( shaderStage_t *pStage ) {
 
 
 extern void R_Fog( glfog_t *curfog );
+#ifdef USE_NATIVE_X11
+extern qboolean fogIsOn;
+extern vec4_t fogColorNow;
+#endif
 
 /*
 ==============
@@ -1238,6 +1242,20 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input ) {
 			//
 			// draw
 			//
+#ifdef USE_NATIVE_X11
+			// What this is multiplied with has the fog's colour in it already, so fade
+			// to white here.  Otherwise the distance gets the square of that colour,
+			// and doesn't match what is drawn in one pass.
+			if ( stage && fogIsOn && ( ( pStage->stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) ==
+				( GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO ) || ( pStage->stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) ==
+				( GLS_SRCBLEND_ZERO | GLS_DSTBLEND_SRC_COLOR ) ) ) {
+				static const float white[4] = { 1, 1, 1, 1 };
+
+				qglFogfv( GL_FOG_COLOR, white );
+				R_DrawElements( input->numIndexes, input->indexes );
+				qglFogfv( GL_FOG_COLOR, fogColorNow );
+			} else
+#endif
 			R_DrawElements( input->numIndexes, input->indexes );
 		}
 		// allow skipping out to show just lightmaps during development

@@ -1525,6 +1525,18 @@ void S_GetSoundtime(void)
 	}
 #endif
 
+#ifdef USE_NATIVE_X11
+	// Leave alone what is about to be played, but don't leave out anything
+	// between that and the end of what has been mixed so far
+	if ( s_paintedtime < s_soundtime ) {
+		s_paintedtime = s_soundtime;
+	}
+	if ( s_paintedtime > s_soundtime + dma.speed / 50 ) {
+		s_paintedtime = s_soundtime + dma.speed / 50;
+	}
+	return;
+#endif
+
 	if ( dma.submission_chunk < 256 ) {
 		s_paintedtime = s_soundtime + s_mixPreStep->value * dma.speed;
 	} else {
@@ -1538,7 +1550,9 @@ void S_Update_(void) {
 	static			float	lastTime = 0.0f;
 	float			ma, op;
 	float			thisTime, sane;
+#ifndef USE_NATIVE_X11
 	static			int ot = -1;
+#endif
 
 	if ( !s_soundStarted || s_soundMuted ) {
 		return;
@@ -1564,10 +1578,12 @@ void S_Update_(void) {
 	// Updates s_soundtime
 	S_GetSoundtime();
 
+#ifndef USE_NATIVE_X11	// the position waits for the mixer there
 	if (s_soundtime == ot) {
 		return;
 	}
 	ot = s_soundtime;
+#endif
 
 	// clear any sound effects that end before the current time,
 	// and start any new sounds
@@ -1586,11 +1602,7 @@ void S_Update_(void) {
 	}
 
 #ifdef USE_NATIVE_X11
-	// everything ahead of the current position is mixed again each frame, so
-	// don't go further than the output can take before the next one
-	if ( SNDDMA_MaxAhead() > 0 && ma > SNDDMA_MaxAhead() ) {
-		ma = SNDDMA_MaxAhead();
-	}
+	ma = SNDDMA_MaxAhead();
 #endif
 
 	// mix ahead of current position
