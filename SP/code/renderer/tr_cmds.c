@@ -634,6 +634,9 @@ void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 	if ( frontEndMsec ) {
 		*frontEndMsec = tr.frontEndMsec;
 	}
+#ifdef USE_NATIVE_X11
+	tr.frontEndTotal += tr.frontEndMsec;
+#endif
 	tr.frontEndMsec = 0;
 #ifdef USE_NATIVE_X11
 	if ( R_HaveRenderThread() ) {

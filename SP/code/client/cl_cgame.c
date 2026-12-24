@@ -771,6 +771,9 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		if ( cl.cameraMode && Cvar_VariableIntegerValue( "cl_quickStart" ) ) {
 			Cvar_Set( "cl_quickStart", "0" );
 			CL_AddReliableCommand( "cameraInterrupt", qfalse );
+#ifdef USE_NATIVE_X11
+			Sys_ProfileStart();
+#endif
 			// for bench: what to do once play has begun
 			Cbuf_AddText( va( "%s\n", Cvar_VariableString( "cl_quickStartAction" ) ) );
 		}
@@ -1030,10 +1033,6 @@ void CL_InitCGame( void ) {
 	CL_UpdateLevelHunkUsage();
 }
 
-
-#ifdef USE_NATIVE_X11
-void Sys_ProfileStart( void );		// code/irix/profile.c
-#endif
 
 /*
 ====================

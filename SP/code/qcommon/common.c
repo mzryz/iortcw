@@ -110,6 +110,9 @@ cvar_t	*com_legacyprotocol;
 cvar_t	*com_basegame;
 cvar_t  *com_homepath;
 cvar_t	*com_busyWait;
+#ifdef USE_NATIVE_X11
+static void Com_MeasureSleep( void );
+#endif
 #ifndef DEDICATED
 cvar_t  *con_autochat;
 #endif
@@ -2486,6 +2489,9 @@ void Com_Init( char *commandLine ) {
 		pipefile = FS_FCreateOpenPipeFile( com_pipefile->string );
 	}
 
+#ifdef USE_NATIVE_X11
+	Com_MeasureSleep();
+#endif
 	Com_Printf ("--- Common Initialization Complete ---\n");
 }
 
@@ -2693,6 +2699,69 @@ int Com_TimeVal(int minMsec)
 	return timeVal;
 }
 
+#ifdef USE_NATIVE_X11
+#include <sched.h>
+#include <sys/time.h>
+
+// where the main thread's time goes, reported at the end
+static struct {
+	int		frames, gameFrames, sleeps;
+	double	waiting, server, client, longestServer, longestClient;
+} mainTimes;
+
+int com_gameSteps;		// counted by SV_Frame
+
+static double Com_Msec( void ) {
+	struct timeval tv;
+
+	gettimeofday( &tv, NULL );
+	return tv.tv_sec * 1000.0 + tv.tv_usec / 1000.0;
+}
+
+// what sleeping for 1 ms really takes, which can be as much as 10 or 20
+static double sleepLength = 1;
+
+static void Com_MeasureSleep( void ) {
+	int i;
+
+	for ( i = 0 ; i < 4 ; i++ ) {
+		double start = Com_Msec(), msec;
+
+		NET_Sleep( 1 );
+		msec = Com_Msec() - start;
+		sleepLength = MAX( sleepLength, msec );
+	}
+	sleepLength = MIN( sleepLength, 25 );
+}
+
+// sleeps only if that can't take too long, and otherwise lets other threads go first
+static void Com_WaitFor( int msec ) {
+	int length = (int)sleepLength + 1;
+
+	if ( msec > length ) {
+		mainTimes.sleeps++;
+		NET_Sleep( msec - length );
+	} else {
+		NET_Sleep( 0 );
+		sched_yield();
+	}
+}
+
+static void Com_ReportTimes( void ) {
+	if ( mainTimes.frames ) {
+		Com_Printf( "Sleeping for 1 ms takes %.1f ms\n", sleepLength );
+		Com_Printf( "Main thread: %d frames, %.1f ms client (longest %.0f), %.1f ms server, %.1f ms waiting for the next frame, %d sleeps\n",
+			mainTimes.frames, mainTimes.client / mainTimes.frames, mainTimes.longestClient,
+			mainTimes.server / mainTimes.frames, mainTimes.waiting / mainTimes.frames, mainTimes.sleeps );
+		if ( mainTimes.gameFrames ) {
+			Com_Printf( "Game: %d steps, %.1f ms each, longest %.0f\n", mainTimes.gameFrames,
+				mainTimes.server / mainTimes.gameFrames, mainTimes.longestServer );
+		}
+	}
+	mainTimes.frames = 0;
+}
+#endif
+
 /*
 =================
 Com_Frame
@@ -2709,10 +2778,10 @@ void Com_Frame( void ) {
 	int timeBeforeEvents;
 	int timeBeforeClient;
 	int timeAfter;
-
-
-
-
+#ifdef USE_NATIVE_X11
+	static double frameStart, waited, serverMsec, clientMsec;	// static because of setjmp
+	static int gameSteps;
+#endif
 
 	if ( setjmp( abortframe ) ) {
 		return;         // an ERR_DROP was thrown
@@ -2734,6 +2803,10 @@ void Com_Frame( void ) {
 	if ( com_speeds->integer ) {
 		timeBeforeFirstEvents = Sys_Milliseconds();
 	}
+
+#ifdef USE_NATIVE_X11
+	frameStart = Com_Msec();
+#endif
 
 	// Figure out how much time we have
 	if(!com_timedemo->integer)
@@ -2782,8 +2855,15 @@ void Com_Frame( void ) {
 		if(com_busyWait->integer || timeVal < 1)
 			NET_Sleep(0);
 		else
+#ifdef USE_NATIVE_X11
+			Com_WaitFor(timeVal);
+#else
 			NET_Sleep(timeVal - 1);
+#endif
 	} while(Com_TimeVal(minMsec));
+#ifdef USE_NATIVE_X11
+	waited = Com_Msec() - frameStart;
+#endif
 
 	IN_Frame();
 	
@@ -2810,7 +2890,15 @@ void Com_Frame( void ) {
 		timeBeforeServer = Sys_Milliseconds();
 	}
 
+#ifdef USE_NATIVE_X11
+	gameSteps = com_gameSteps;
+	serverMsec = -Com_Msec();
+#endif
 	SV_Frame( msec );
+#ifdef USE_NATIVE_X11
+	serverMsec += Com_Msec();
+	gameSteps = com_gameSteps - gameSteps;
+#endif
 
 	// if "dedicated" has been modified, start up
 	// or shut down the client system.
@@ -2848,7 +2936,22 @@ void Com_Frame( void ) {
 		timeBeforeClient = Sys_Milliseconds ();
 	}
 
+#ifdef USE_NATIVE_X11
+	clientMsec = -Com_Msec();
+#endif
 	CL_Frame( msec );
+#ifdef USE_NATIVE_X11
+	clientMsec += Com_Msec();
+	if ( clientMsec + serverMsec < 1000 ) {		// not when loading
+		mainTimes.frames++;
+		mainTimes.gameFrames += gameSteps;
+		mainTimes.waiting += waited;
+		mainTimes.server += serverMsec;
+		mainTimes.client += clientMsec;
+		mainTimes.longestServer = MAX( mainTimes.longestServer, serverMsec );
+		mainTimes.longestClient = MAX( mainTimes.longestClient, clientMsec );
+	}
+#endif
 
 	if ( com_speeds->integer ) {
 		timeAfter = Sys_Milliseconds ();
@@ -2907,6 +3010,9 @@ Com_Shutdown
 =================
 */
 void Com_Shutdown( void ) {
+#ifdef USE_NATIVE_X11
+	Com_ReportTimes();
+#endif
 
 	// write config file if anything changed
 	Com_WriteConfiguration();

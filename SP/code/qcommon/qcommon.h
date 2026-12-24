@@ -994,6 +994,10 @@ void Com_TouchMemory( void );
 void Com_Init( char *commandLine );
 void Com_Frame( void );
 void Com_Shutdown( void );
+#ifdef USE_NATIVE_X11
+extern int	com_gameSteps;
+void		Sys_ProfileStart( void );		// code/irix/profile.c
+#endif
 
 
 /*

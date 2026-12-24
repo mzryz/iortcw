@@ -34,9 +34,13 @@ or (at your option) any later version.
 #define NEAREST		4.0f	// walls are cut off here
 #define LEAST_AREA	40		// smaller ones hide too little to be worth it
 #define PATIENCE	4		// frames that a surface has to be hidden before it's left out
+#define TILE		4		// the picture's points are also looked at in squares of this size
+#define TRIES		8		// after so many frames with next to nothing hidden,
+#define REST		30		// do without for this many
 #define MARGIN		8		// how far a model may reach out of its box
 
 static float	depth[HEIGHT][WIDTH];	// 1 / distance along the view, 0 = nothing there
+static float	farthest[( HEIGHT + TILE - 1 ) / TILE][( WIDTH + TILE - 1 ) / TILE];	// smallest in each square
 static qboolean	ready;
 static vec3_t	eye, forward, right, down;	// a point is at dot( right ) / dot( forward )
 static float	centerX, centerY;
@@ -234,7 +238,7 @@ Whether everything between these points is covered
 */
 static qboolean R_PointsHidden( const float *xyz, int stride, int num ) {
 	float	x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, nearest = 0;
-	int		i, x, y, left, end, top, bottom;
+	int		i, x, y, left, end, top, bottom, tileX, tileY;
 
 	for ( i = 0 ; i < num ; i++, xyz += stride ) {
 		vec3_t	v;
@@ -263,16 +267,47 @@ static qboolean R_PointsHidden( const float *xyz, int stride, int num ) {
 	bottom = MIN( HEIGHT - 1, (int)MIN( y1, HEIGHT ) + 1 );
 
 	nearest *= 1.002f;
-	for ( y = top ; y <= bottom ; y++ ) {
-		const float *row = depth[y];
+	for ( tileY = top / TILE ; tileY <= bottom / TILE ; tileY++ ) {
+		for ( tileX = left / TILE ; tileX <= end / TILE ; tileX++ ) {
+			int lastX, lastY;
 
-		for ( x = left ; x <= end ; x++ ) {
-			if ( row[x] <= nearest ) {
-				return qfalse;
+			if ( farthest[tileY][tileX] > nearest ) {
+				continue;
+			}
+			// the uncovered point may be outside of the rectangle
+			lastX = MIN( end, tileX * TILE + TILE - 1 );
+			lastY = MIN( bottom, tileY * TILE + TILE - 1 );
+			for ( y = MAX( top, tileY * TILE ) ; y <= lastY ; y++ ) {
+				for ( x = MAX( left, tileX * TILE ) ; x <= lastX ; x++ ) {
+					if ( depth[y][x] <= nearest ) {
+						return qfalse;
+					}
+				}
 			}
 		}
 	}
 	return qtrue;
+}
+
+static void R_FindFarthest( void ) {
+	int		x, y, tileX;
+
+	for ( y = 0 ; y < HEIGHT ; y++ ) {
+		const float	*row = depth[y];
+		float		*tiles = farthest[y / TILE];
+
+		for ( x = tileX = 0 ; x < WIDTH ; x += TILE, tileX++ ) {
+			float	least = ( y % TILE ) ? tiles[tileX] : 1e9f;
+			int		i, last = MIN( x + TILE, WIDTH );
+
+			for ( i = x ; i < last ; i++ ) {
+				if ( row[i] < least ) {
+					least = row[i];
+				}
+			}
+			tiles[tileX] = least;
+		}
+	}
 }
 
 static qboolean R_BoxHidden( vec3_t bounds[2], const orientationr_t *or, float margin ) {
@@ -307,15 +342,23 @@ first on.
 */
 void R_HideSurfaces( int first ) {
 	static const float shift[4][2] = { { -0.375f, -0.125f }, { 0.125f, -0.375f }, { 0.375f, 0.125f }, { -0.125f, 0.375f } };
-	static int	frame = PATIENCE;
+	static int	frame = PATIENCE, tries, rest;
 	drawSurf_t	*list = tr.refdef.drawSurfs;
-	int			i, num = tr.refdef.numDrawSurfs, left = first;
+	int			i, num = tr.refdef.numDrawSurfs, left = first, numCovered = 0;
 	float		scale;
 	double		start;
 
 	ready = qfalse;
 	if ( !r_occlude->integer || tr.viewParms.isPortal || ( tr.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ||
 		num > MAX_DRAWSURFS || r_drawworld->integer != 1 || r_nocull->integer || r_showtris->integer ) {
+		return;
+	}
+	if ( rest > 0 ) {
+		if ( !--rest ) {
+			frame++;		// so that everything counts as new
+		}
+		statFrames++;
+		statSurfs += num - first;
 		return;
 	}
 	start = R_Msec();
@@ -335,39 +378,56 @@ void R_HideSurfaces( int first ) {
 		if ( *list[i].surface == SF_FACE ) {
 			const shader_t *shader = tr.sortedShaders[( list[i].sort >> QSORT_SHADERNUM_SHIFT ) & ( MAX_SHADERS - 1 )];
 
+			const srfSurfaceFace_t *face = (const srfSurfaceFace_t *)list[i].surface;
+
+			// what was hidden just now is behind something that hides as much
+			if ( face->lastListed == frame - 1 && (unsigned)( frame - face->lastShown ) > PATIENCE ) {
+				continue;
+			}
 			if ( R_IsWall( shader ) ) {
 				R_DrawWall( (const srfSurfaceFace_t *)list[i].surface, shader->cullType == CT_TWO_SIDED );
 			}
 		}
 	}
 
+	R_FindFarthest();
+
 	for ( i = first ; i < num ; i++ ) {
 		qboolean hidden = qfalse;
-		int *lastShown = NULL;
+		int *lastShown = NULL, *lastListed = NULL;
 
 		switch ( *list[i].surface ) {
 		case SF_FACE: {
 			const srfSurfaceFace_t *face = (const srfSurfaceFace_t *)list[i].surface;
 
 			lastShown = &( (srfSurfaceFace_t *)list[i].surface )->lastShown;
+			lastListed = &( (srfSurfaceFace_t *)list[i].surface )->lastListed;
 			hidden = R_PointsHidden( face->points[0], VERTEXSIZE, face->numPoints );
 			break;
 		}
 		case SF_GRID:
 			lastShown = &( (srfGridMesh_t *)list[i].surface )->lastShown;
+			lastListed = &( (srfGridMesh_t *)list[i].surface )->lastListed;
 			hidden = R_BoxHidden( ( (srfGridMesh_t *)list[i].surface )->meshBounds, NULL, 0 );
 			break;
 		case SF_TRIANGLES:
 			lastShown = &( (srfTriangles_t *)list[i].surface )->lastShown;
+			lastListed = &( (srfTriangles_t *)list[i].surface )->lastListed;
 			hidden = R_BoxHidden( ( (srfTriangles_t *)list[i].surface )->bounds, NULL, 0 );
 			break;
 		default:
 			break;
 		}
-		if ( !hidden && lastShown ) {
-			*lastShown = frame;
-		} else if ( hidden && (unsigned)( frame - *lastShown ) < PATIENCE ) {
-			hidden = qfalse;
+		if ( lastShown ) {
+			numCovered += hidden;
+			// one that has just come into view counts as shown until now
+			if ( !hidden || *lastListed != frame - 1 ) {
+				*lastShown = frame;
+			}
+			*lastListed = frame;
+			if ( (unsigned)( frame - *lastShown ) < PATIENCE ) {
+				hidden = qfalse;
+			}
 		}
 		if ( !hidden ) {
 			list[left++] = list[i];
@@ -375,6 +435,13 @@ void R_HideSurfaces( int first ) {
 	}
 	tr.refdef.numDrawSurfs = left;
 	ready = qtrue;
+
+	if ( numCovered * 20 >= num - first ) {
+		tries = 0;
+	} else if ( ++tries >= TRIES ) {
+		tries = 0;
+		rest = REST;
+	}
 
 	statFrames++;
 	statSurfs += num - first;
@@ -484,6 +551,10 @@ void R_ReportHidden( void ) {
 			paceFrames, paceMsec / paceFrames, paceShowing / paceFrames,
 			paceCounts[0] * each, paceCounts[1] * each, paceCounts[2] * each, paceCounts[3] * each );
 	}
+	if ( paceFrames ) {
+		ri.Printf( PRINT_ALL, "Preparing the lists to draw: %.1f ms a frame\n", (float)tr.frontEndTotal / paceFrames );
+	}
+	tr.frontEndTotal = 0;
 	paceFrames = 0;
 	paceMsec = paceShowing = 0;
 	Com_Memset( paceCounts, 0, sizeof( paceCounts ) );

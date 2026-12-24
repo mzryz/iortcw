@@ -1175,6 +1175,9 @@ void SV_Frame( int msec ) {
 		sv.timeResidual -= frameMsec;
 		svs.time += frameMsec;
 		sv.time += frameMsec;
+#ifdef USE_NATIVE_X11
+		com_gameSteps++;
+#endif
 
 		// let everything in the world think and move
 		VM_Call( gvm, GAME_RUN_FRAME, sv.time );

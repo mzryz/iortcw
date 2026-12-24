@@ -26,7 +26,7 @@ run() {
 	rm -f $home/main/*.pid
 	# "cell" is the start of the first level, standing still
 	if [ $demo = cell ]; then
-		set -- "$@" +set timedemo 0 +set com_maxfps 0 +set com_introplayed 1 +set com_recommendedSet 1 \
+		set -- "$@" +set timedemo 0 \
 			+set cl_quickStart 1 +set cl_quickStartAction "wait 1000; quit" +spmap escape1
 	else
 		set -- "$@" +demo $demo
@@ -47,22 +47,24 @@ run() {
 	echo "$name: `grep 'frames.*seconds.*fps' $OUT/$name.log` `grep 'Frames: ' $OUT/$name.log | tail -1`"
 }
 
-# with everything drawn, then without what is hidden behind walls
 for demo in cell escape2 village1 forest; do
-	run $demo-all $demo +set r_smp 1 +set r_occlude 0
-	run $demo-hide $demo +set r_smp 1 +set r_occlude 1
+	run $demo-now $demo +set r_smp 1
 done
+# standing still again, this time on the screen at up to 60 fps, as when playing
+run cell-shown cell +set r_smp 1 +set r_noSwap 0 +set com_maxfps 60
 
 # note which functions use the time
 IORTCW_PROFILE=$OUT/escape2.prof
 export IORTCW_PROFILE
 run escape2-prof escape2 +set r_smp 1
+IORTCW_PROFILE=$OUT/cell.prof
+run cell-prof cell +set r_smp 1
 unset IORTCW_PROFILE
 
 # a picture of each level, to see that it's drawn correctly
 for demo in forest village1 escape2; do
 	run look-$demo $demo +set timedemo 0 +set r_noSwap 0 +set r_smp 1 +set activeAction "wait 150; screenshotJPEG; wait 100; screenshotJPEG; wait 10; quit"
 done
-grep "Render thread:" $OUT/*-all.log $OUT/*-hide.log | sed 's/.*bench-results.//'
+egrep "Render thread:|Main thread:|Game:|Sleeping|Preparing|Hidden" $OUT/*-now.log $OUT/cell-shown.log | sed 's/.*bench-results.//'
 chmod -R a+rX $OUT
 echo "DONE"

@@ -651,7 +651,7 @@ typedef struct srfGridMesh_s {
 
 	// dynamic lighting information
 	int				dlightBits[SMP_FRAMES];
-	int				lastShown;		// see tr_occlude.c
+	int				lastShown, lastListed;		// see tr_occlude.c
 
 	// culling information
 	vec3_t meshBounds[2];
@@ -681,7 +681,7 @@ typedef struct {
 
 	// dynamic lighting information
 	int			dlightBits[SMP_FRAMES];
-	int			lastShown;		// see tr_occlude.c
+	int			lastShown, lastListed;		// see tr_occlude.c
 
 	// triangle definitions (no normals at points)
 	int numPoints;
@@ -698,7 +698,7 @@ typedef struct {
 
 	// dynamic lighting information
 	int				dlightBits[SMP_FRAMES];
-	int				lastShown;		// see tr_occlude.c
+	int				lastShown, lastListed;		// see tr_occlude.c
 
 	// culling information (FIXME: use this!)
 	vec3_t bounds[2];
@@ -1122,6 +1122,7 @@ typedef struct {
 	frontEndCounters_t pc;
 	int						smpFrame;			// toggles between 0 and 1 if r_smp is on
 	int frontEndMsec;                           // not in pc due to clearing issue
+	int frontEndTotal;							// reported at the end
 
 	//
 	// put large tables at the end, so most elements will be
