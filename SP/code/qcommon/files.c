@@ -39,6 +39,10 @@ If you have questions concerning this license or the applicable additional terms
 #include "q_shared.h"
 #include "qcommon.h"
 #include "../zlib-1.2.11/unzip.h"
+#ifdef USE_NATIVE_X11
+#include <errno.h>
+#include <sys/stat.h>
+#endif
 
 /*
 =============================================================================
@@ -553,6 +557,134 @@ char *FS_BuildOSPath( const char *base, const char *game, const char *qpath ) {
 }
 
 
+#ifdef USE_NATIVE_X11
+/*
+Loading a level opens almost two thousand sounds, each with a zip file of its own.
+Opening one means finding and reading the index at the end of the file again, so
+the ones that are no longer in use are kept for the next sound.
+*/
+#define	MAX_SPARE_ZIPS	8
+
+static struct {
+	char		name[MAX_OSPATH];
+	unzFile		zip;
+	qboolean	inUse;
+} spareZips[MAX_SPARE_ZIPS];
+
+static unzFile FS_OpenZip( const char *name )
+{
+	int		i, empty = -1;
+	unzFile	zip;
+
+	for ( i = 0; i < MAX_SPARE_ZIPS; i++ )
+	{
+		if ( !spareZips[i].zip )
+			empty = i;
+		else if ( !spareZips[i].inUse && !strcmp( spareZips[i].name, name ) )
+		{
+			spareZips[i].inUse = qtrue;
+			return spareZips[i].zip;
+		}
+	}
+
+	zip = unzOpen( name );
+	if ( zip && empty >= 0 && strlen( name ) < sizeof( spareZips[empty].name ) )
+	{
+		strcpy( spareZips[empty].name, name );
+		spareZips[empty].zip = zip;
+		spareZips[empty].inUse = qtrue;
+	}
+	return zip;
+}
+
+static void FS_CloseZip( unzFile zip )
+{
+	int	i;
+
+	for ( i = 0; i < MAX_SPARE_ZIPS; i++ )
+	{
+		if ( spareZips[i].zip == zip )
+		{
+			spareZips[i].inUse = qfalse;
+			return;
+		}
+	}
+	unzClose( zip );
+}
+
+static void FS_CloseSpareZips( void )
+{
+	int	i;
+
+	for ( i = 0; i < MAX_SPARE_ZIPS; i++ )
+	{
+		if ( spareZips[i].zip && !spareZips[i].inUse )
+		{
+			unzClose( spareZips[i].zip );
+			spareZips[i].zip = NULL;
+		}
+	}
+}
+
+/*
+Every file is looked for outside the pk3 files first, where most of the folders
+don't exist.  This remembers for two seconds which ones do.
+*/
+#define	MAX_KNOWN_FOLDERS	256		// a power of two
+#define	KNOWN_FOLDER_TIME	2000
+
+static struct {
+	char		name[MAX_OSPATH];
+	int			time;
+	qboolean	exists;
+} knownFolders[MAX_KNOWN_FOLDERS];
+
+static void FS_ForgetFolders( void )
+{
+	int	i;
+
+	for ( i = 0; i < MAX_KNOWN_FOLDERS; i++ )
+		knownFolders[i].name[0] = 0;
+}
+
+static FILE *FS_OpenLooseFile( const char *path )
+{
+	char		folder[MAX_OSPATH];
+	const char	*slash = strrchr( path, PATH_SEP );
+	unsigned	hash = 0;
+	int			i, now;
+	struct stat	info;
+
+	if ( slash && slash != path && slash - path < (int)sizeof( folder ) )
+	{
+		for ( i = 0; path + i < slash; i++ )
+		{
+			folder[i] = path[i];
+			hash = hash * 31 + (unsigned char)path[i];
+		}
+		folder[i] = 0;
+		i = ( hash ^ ( hash >> 8 ) ^ ( hash >> 16 ) ) & ( MAX_KNOWN_FOLDERS - 1 );
+		now = Sys_Milliseconds();
+
+		if ( strcmp( knownFolders[i].name, folder ) || now - knownFolders[i].time > KNOWN_FOLDER_TIME )
+		{
+			strcpy( knownFolders[i].name, folder );
+			knownFolders[i].time = now;
+			// anything but a plain "no such folder" is left for the open to find out
+			knownFolders[i].exists = !stat( folder, &info ) || ( errno != ENOENT && errno != ENOTDIR );
+		}
+		if ( !knownFolders[i].exists )
+			return NULL;
+	}
+
+	return Sys_FOpen( path, "rb" );
+}
+#else
+#define FS_OpenZip( name )			unzOpen( name )
+#define FS_CloseZip( zip )			unzClose( zip )
+#define FS_OpenLooseFile( path )	Sys_FOpen( path, "rb" )
+#endif
+
 /*
 ============
 FS_CreatePath
@@ -563,6 +695,10 @@ Creates any directories needed to store the given filename
 qboolean FS_CreatePath (char *OSPath) {
 	char    *ofs;
 	char	path[MAX_OSPATH];
+
+#ifdef USE_NATIVE_X11
+	FS_ForgetFolders();
+#endif
 
 	// make absolutely sure that it can't back up the path
 	// FIXME: is c: allowed???
@@ -1026,7 +1162,7 @@ void FS_FCloseFile( fileHandle_t f ) {
 	if ( fsh[f].zipFile == qtrue ) {
 		unzCloseCurrentFile( fsh[f].handleFiles.file.z );
 		if ( fsh[f].handleFiles.unique ) {
-			unzClose( fsh[f].handleFiles.file.z );
+			FS_CloseZip( fsh[f].handleFiles.file.z );
 		}
 		Com_Memset( &fsh[f], 0, sizeof( fsh[f] ) );
 		return;
@@ -1428,7 +1564,7 @@ long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, fileHandle_
 			dir = search->dir;
 
 			netpath = FS_BuildOSPath(dir->path, dir->gamedir, filename);
-			filep = Sys_FOpen(netpath, "rb");
+			filep = FS_OpenLooseFile(netpath);
 
 			if(filep)
 			{
@@ -1508,7 +1644,7 @@ long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, fileHandle_
 					if(uniqueFILE)
 					{
 						// open a new file on the pakfile
-						fsh[*file].handleFiles.file.z = unzOpen(pak->pakFilename);
+						fsh[*file].handleFiles.file.z = FS_OpenZip(pak->pakFilename);
 
 						if(fsh[*file].handleFiles.file.z == NULL)
 							Com_Error(ERR_FATAL, "Couldn't open %s", pak->pakFilename);
@@ -1569,7 +1705,7 @@ long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, fileHandle_
 		dir = search->dir;
 
 		netpath = FS_BuildOSPath(dir->path, dir->gamedir, filename);
-		filep = Sys_FOpen(netpath, "rb");
+		filep = FS_OpenLooseFile(netpath);
 
 		if (filep == NULL)
 		{
@@ -3497,6 +3633,11 @@ void FS_Shutdown( qboolean closemfp ) {
 
 		Z_Free(p);
 	}
+
+#ifdef USE_NATIVE_X11
+	FS_CloseSpareZips();
+	FS_ForgetFolders();
+#endif
 
 	// any FS_ calls will now be an error until reinitialized
 	fs_searchpaths = NULL;

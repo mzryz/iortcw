@@ -998,6 +998,8 @@ void Com_Shutdown( void );
 extern int	com_gameSteps;
 void		Sys_ProfileStart( void );		// code/irix/profile.c
 void		Sys_ProfileModule( const char *name, void *address );
+void		Sys_ProfileLoading( void );
+void		Sys_ProfileLoaded( void );
 #endif
 
 

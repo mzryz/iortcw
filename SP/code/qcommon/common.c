@@ -2287,6 +2287,9 @@ void Com_Init( char *commandLine ) {
 	int	qport;
 
 	Com_Printf( "%s %s %s\n", Q3_VERSION, PLATFORM_STRING, PRODUCT_DATE );
+#ifdef USE_NATIVE_X11
+	Sys_ProfileLoading();
+#endif
 
 	if ( setjmp( abortframe ) ) {
 		Sys_Error( "Error during initialization" );

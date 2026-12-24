@@ -1026,6 +1026,11 @@ void CL_InitCGame( void ) {
 		Com_TouchMemory();
 	}
 
+#ifdef USE_NATIVE_X11
+	Com_Printf( "Touching everything: %5.2f seconds\n", ( Sys_Milliseconds() - t2 ) / 1000.0 );
+	Sys_ProfileLoaded();
+#endif
+
 	// clear anything that got printed
 	Con_ClearNotify();
 

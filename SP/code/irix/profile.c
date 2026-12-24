@@ -11,7 +11,8 @@ or (at your option) any later version.
 
 // profile.c -- a small sampling profiler, for systems without a better one
 //
-// Set IORTCW_PROFILE to a file name.  From the start of a timedemo, a timer notes which
+// Set IORTCW_PROFILE to a file name.  From the start of a timedemo, or while the game
+// starts and loads a level if IORTCW_PROFILE_LOADING is set too, a timer notes which
 // instruction is executing, and the file gets one line for each address seen:
 // "count address return-address library offset-in-library"
 
@@ -40,6 +41,8 @@ or (at your option) any later version.
 #endif
 
 void Sys_ProfileStart( void );
+void Sys_ProfileLoading( void );
+void Sys_ProfileLoaded( void );
 void Sys_ProfileModule( const char *name, void *address );
 
 #ifdef SAMPLE_PC
@@ -106,11 +109,16 @@ static int numModules;
 
 static void ProfileWrite( void )
 {
+	static int			written;
 	struct itimerval	off;
 	int					(*lookup)( void *, void * );
 	void				*self;
 	FILE				*f;
 	int					i, j;
+
+	if( written )
+		return;
+	written = 1;
 
 	memset( &off, 0, sizeof( off ) );
 	setitimer( ITIMER_PROF, &off, NULL );
@@ -189,12 +197,32 @@ void Sys_ProfileStart( void )
 	atexit( ProfileWrite );
 
 	tick.it_interval.tv_sec = tick.it_value.tv_sec = 0;
-	tick.it_interval.tv_usec = tick.it_value.tv_usec = 10000;
+	tick.it_interval.tv_usec = tick.it_value.tv_usec = getenv( "IORTCW_PROFILE_LOADING" ) ? 1000 : 10000;
 	setitimer( ITIMER_PROF, &tick, NULL );
 	fprintf( stderr, "Profiling to %s\n", path );
 }
 
+void Sys_ProfileLoading( void )
+{
+	if( getenv( "IORTCW_PROFILE_LOADING" ) )
+		Sys_ProfileStart();
+}
+
+void Sys_ProfileLoaded( void )
+{
+	if( getenv( "IORTCW_PROFILE" ) && getenv( "IORTCW_PROFILE_LOADING" ) )
+		ProfileWrite();
+}
+
 #else
+
+void Sys_ProfileLoading( void )
+{
+}
+
+void Sys_ProfileLoaded( void )
+{
+}
 
 void Sys_ProfileModule( const char *name, void *address )
 {

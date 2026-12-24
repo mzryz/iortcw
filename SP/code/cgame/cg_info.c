@@ -42,7 +42,7 @@ void CG_LoadingString( const char *s ) {
 	Q_strncpyz( cg.infoScreenText, s, sizeof( cg.infoScreenText ) );
 
 	if ( s && s[0] != 0 ) {
-		CG_Printf( "LOADING... %s\n",s );   //----(SA)	added so you can see from the console what's going on
+		CG_Printf( "LOADING... %s (%.2f)\n", s, trap_Milliseconds() / 1000.0f );   //----(SA)	added so you can see from the console what's going on
 
 	}
 	trap_UpdateScreen();

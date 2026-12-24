@@ -727,6 +727,7 @@ void SV_SpawnServer( char *server, qboolean killBots ) {
 	SV_ShutdownGameProgs();
 
 	Com_Printf( "------ Server Initialization ------\n" );
+	Com_Printf( "Starting the server (%.2f)\n", Sys_Milliseconds() / 1000.0 );
 	Com_Printf( "Server: %s\n",server );
 
 	// if not running a dedicated server CL_MapLoading will connect the client to the server
@@ -970,6 +971,7 @@ void SV_SpawnServer( char *server, qboolean killBots ) {
 #endif
 */
 
+	Com_Printf( "The server is ready (%.2f)\n", Sys_Milliseconds() / 1000.0 );
 	Com_Printf( "-----------------------------------\n" );
 }
 

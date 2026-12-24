@@ -527,9 +527,10 @@ R_MipMap
 Operates in place, quartering the size of the texture
 ================
 */
-static float R_RMSE( byte *in, int width, int height ) {
+// a result of limit or more only means that it is at least that much
+static float R_RMSE( byte *in, int width, int height, float limit ) {
 	int i, j;
-	float out, rmse, rtemp;
+	float out, rmse, rtemp, enough;
 	int row;
 
 	rmse = 0.0f;
@@ -543,7 +544,13 @@ static float R_RMSE( byte *in, int width, int height ) {
 	width >>= 1;
 	height >>= 1;
 
+	// the sum only grows, so there is no need to finish it for most images
+	enough = limit * limit * ( height * width * 4 ) * 1.001f;
+
 	for ( i = 0 ; i < height ; i++, in += row ) {
+		if ( rmse > enough ) {
+			return limit;
+		}
 		for ( j = 0 ; j < width ; j++, out += 4, in += 8 ) {
 			out = ( in[0] + in[4] + in[row + 0] + in[row + 4] ) >> 2;
 			rtemp = ( ( fabs( out - in[0] ) + fabs( out - in[4] ) + fabs( out - in[row + 0] ) + fabs( out - in[row + 4] ) ) );
@@ -747,7 +754,7 @@ static void Upload32(   unsigned *data,
 
 	// do the root mean square error stuff first
 	if ( r_rmse->value ) {
-		while ( R_RMSE( (byte *)data, width, height ) < r_rmse->value ) {
+		while ( R_RMSE( (byte *)data, width, height, r_rmse->value ) < r_rmse->value ) {
 			rmse_saved += ( height * width * 4 ) - ( ( width >> 1 ) * ( height >> 1 ) * 4 );
 			resampledBuffer = ri.Hunk_AllocateTempMemory( ( width >> 1 ) * ( height >> 1 ) * 4 );
 			ResampleTexture( data, width, height, resampledBuffer, width >> 1, height >> 1 );
@@ -761,7 +768,7 @@ static void Upload32(   unsigned *data,
 	else
 	{
 		// just do the RMSE of 1 (reduce perfect)
-		while ( R_RMSE( (byte *)data, width, height ) < 1.0 ) {
+		while ( R_RMSE( (byte *)data, width, height, 1.0f ) < 1.0 ) {
 			rmse_saved += ( height * width * 4 ) - ( ( width >> 1 ) * ( height >> 1 ) * 4 );
 			resampledBuffer = ri.Hunk_AllocateTempMemory( ( width >> 1 ) * ( height >> 1 ) * 4 );
 			ResampleTexture( data, width, height, resampledBuffer, width >> 1, height >> 1 );
@@ -817,7 +824,7 @@ static void Upload32(   unsigned *data,
 	}
 
 #ifndef USE_BLOOM
-	rmse = R_RMSE( (byte *)data, width, height );
+	rmse = r_lowMemTextureSize->integer ? R_RMSE( (byte *)data, width, height, r_lowMemTextureThreshold->value ) : 0;
 
 	if ( r_lowMemTextureSize->integer && ( scaled_width > r_lowMemTextureSize->integer || scaled_height > r_lowMemTextureSize->integer ) && rmse < r_lowMemTextureThreshold->value ) {
 		int scale;
