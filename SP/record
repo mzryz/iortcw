@@ -1,0 +1,11 @@
+#!/bin/ksh
+# Record a demo of the first level, from the moment that you can move.
+# Play as usual, then quit the game to finish the recording.
+# It ends up in home/main/demos, named after the time that it was started.
+cd `dirname $0` || exit 1
+NAME=octane-`date +%m%d-%H%M`
+echo "Recording to home/main/demos/$NAME.dm_50"
+./play "$@" +set com_introplayed 1 +set cl_quickStart 1 +set cl_quickStartAction "record $NAME" +spmap escape1
+# the game keeps this folder to itself, so let other computers on the network read it
+chmod -R a+rX home/main/demos
+echo "Saved home/main/demos/$NAME.dm_50"

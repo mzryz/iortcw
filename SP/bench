@@ -4,6 +4,8 @@
 #	./bench			standing in the first level, and the castle demo
 #	./bench full		everything below
 #	./bench forest steps	only these: cell escape2 village1 forest shown steps pictures
+#	./bench mine		the newest demo from ./record, with and without sorted triangles
+#	./bench load		how long the first level takes to load, and why
 cd `dirname $0` || exit 1
 umask 022
 HERE=`pwd`
@@ -26,11 +28,14 @@ run() {
 	mkdir -p $home/main/demos
 	cp $MODULES/*.so $home/main/ && chmod 755 $home/main/*.so || exit 1
 	cp misc/irix/demos/*.dm_50 $home/main/demos/
+	[ -n "$MINE" ] && cp home/main/demos/$MINE.dm_50 $home/main/demos/
 	rm -f $home/main/*.pid
 	# "cell" is the start of the first level, standing still
 	if [ $demo = cell ]; then
 		set -- "$@" +set timedemo 0 \
 			+set cl_quickStart 1 +set cl_quickStartAction "wait 1000; quit" +spmap escape1
+	elif [ $demo = escape1 ]; then
+		set -- "$@" +set timedemo 0 +set cl_quickStart 1 +set cl_quickStartAction "wait 20; quit" +spmap escape1
 	# "steps" is the same without drawing, and with a step of the game in every frame
 	elif [ $demo = steps ]; then
 		set -- "$@" +set timedemo 0 +set cl_quickStart 1 \
@@ -67,6 +72,29 @@ for what in "$@"; do
 	cell|escape2|village1|forest|steps)
 		run $what-now $what +set r_smp 1
 		LOGS="$LOGS $OUT/$what-now.log"
+		;;
+	mine)
+		# the newest demo from ./record, without and with triangles sorted into strips
+		MINE=`ls -t home/main/demos/*.dm_50 2>/dev/null | head -1 | sed 's/.*demos.//; s/.dm_50$//'`
+		if [ -z "$MINE" ]; then
+			echo "mine: record a demo with ./record first"
+			continue
+		fi
+		run mine-now $MINE +set r_smp 1 +set r_strips 1
+		unset IORTCW_PROFILE
+		run mine-unsorted $MINE +set r_smp 1 +set r_strips 0
+		LOGS="$LOGS $OUT/mine-now.log $OUT/mine-unsorted.log"
+		;;
+	load)
+		# twice, as the second time the files are still in memory
+		IORTCW_PROFILE_LOADING=1
+		export IORTCW_PROFILE_LOADING
+		for try in first again; do
+			IORTCW_PROFILE=$OUT/load-$try.prof
+			run load-$try escape1 +set r_smp 1
+			egrep "LOADING|erver .*[(]|InitCGame:|Touching" $OUT/load-$try.log | tr -d '\010'
+		done
+		unset IORTCW_PROFILE_LOADING
 		;;
 	shown)
 		# "cell" on the screen at up to 60 fps, as when playing

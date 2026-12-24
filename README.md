@@ -131,12 +131,32 @@ Some levels have a sky with scenery in it, which is a second small scene that is
   In the first room, that was 7.5% of all processor time. It now remembers the answer for both.
 - The sky's scene was drawn even where no sky can be seen, such as indoors. Now it isn't.
 
+### Longer strips of triangles
+
+At 640x480, the number of triangles matters far more than the number of pixels. In a recorded walk through the
+first level, drawing took 17.5 ms a frame, and still 16 ms with only a quarter of the pixels.
+
+Triangles that share edges can be sent as a strip, where each one needs a single new corner instead of three. The
+game's files hold them in an order that kept breaking the strips, and characters had almost none. They are now
+sorted once, when they are loaded. Characters send about half as many corners, and that walk 19% fewer in all,
+which made it about 6% faster. The code is in [`tr_strips.c`](SP/code/renderer/tr_strips.c).
+
 ### Keeping frames even
 
 - **Sleeping for 1 ms takes 20 ms on this machine.** The game's own limit of frames per second relies on
   short sleeps, so it made frames late. The game now measures this when it starts, and only sleeps when
   there's enough time.
 - **Sound has its own feeding thread**, so a slow frame doesn't make it crackle.
+
+### Loading levels
+
+The main part of loading the first level takes 12 seconds instead of 22. The game used to:
+
+- open a `.pk3` file afresh for every sound, and search it for its index each time: 1,328 times for one level. Now
+  it keeps the file open.
+- look for every file outside the `.pk3` files first, mostly in folders that don't exist. Now it remembers for two
+  seconds that a folder is missing.
+- compare every texture with a smaller copy of itself twice, once for nothing.
 
 ### Smaller things
 
@@ -160,6 +180,7 @@ Set these in the game's console, in `autoexec.cfg`, or after `./play`, such as `
 | `r_smp` | 0, but the first `./play` turns it on | Draws on the second processor | `/vid_restart` |
 | `s_mixThread` | 0, but the first `./play` turns it on | Mixes sound in its own thread | `/snd_restart` |
 | `r_occlude` | 1 | Leaves out what's behind walls, and skies that are out of sight | At once |
+| `r_strips` | 1 | Sorts triangles into [long strips](#longer-strips-of-triangles) when loading | `/vid_restart` |
 | `r_copyFrame` | 0 | Shows frames without waiting for the monitor. The picture can tear | At once |
 | `r_videoSwitch` | 1 | Switches the video output so that fullscreen fills the screen. 0 centres the picture on black | `/vid_restart` |
 | `r_bakeLight` | 0 | 1 draws walls once. See [above](#what-didnt-help) | `/vid_restart` |
@@ -206,11 +227,13 @@ These lower the quality a little to make things faster, and are what the speeds 
 | `b` | Builds everything with MIPSpro |
 | `play` | Starts the game. Anything you add is passed on, such as `./play +spmap escape2` |
 | `first` | The same, straight into the first level |
-| `bench` | Builds, then measures the speed of two scenes. `./bench full` runs all of them, and `./bench forest` only that one |
+| `record` | The same, and records a demo of it until you quit |
+| `bench` | Builds, then measures the speed of two scenes. `./bench full` runs all of them, `./bench forest` only that one, `./bench mine` your newest recording, and `./bench load` times loading the first level |
 
 - **The logs say where the time goes.** When you quit, `play.log` shows how long drawing took, how even the
   frames were, what was left out, and how the first processor spent its time.
-- **There's a small profiler**, for finding slow functions. Set `IORTCW_PROFILE` to a file name; `bench` does this.
+- **There's a small profiler**, for finding slow functions. Set `IORTCW_PROFILE` to a file name; `bench` does this. With
+  `IORTCW_PROFILE_LOADING` set as well, it covers starting and loading instead of play.
 - **The IRIX code** is in `SP/code/irix`, and the drawing thread in `SP/code/renderer/tr_smp.c`.
 - **After changing a header**, run `gmake -f Makefile.irix clean` first. With MIPSpro, the makefile doesn't
   notice which files use it.
