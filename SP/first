@@ -1,0 +1,6 @@
+#!/bin/ksh
+# Straight into the first level, without the menu, intro, briefing or
+# opening scene.  Later ones play as usual.
+# Takes the same settings as ./play, for example: ./first +set r_copyFrame 1
+cd `dirname $0` || exit 1
+exec ./play "$@" +set com_introplayed 1 +set cl_quickStart 1 +spmap escape1

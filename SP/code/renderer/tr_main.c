@@ -1587,6 +1587,10 @@ void R_AddEntitySurfaces( void ) {
 			if ( !tr.currentModel ) {
 // GR - not tessellated
 				R_AddDrawSurf( &entitySurface, tr.defaultShader, 0, 0, ATI_TESS_NONE );
+#ifdef USE_NATIVE_X11
+			} else if ( R_ModelHidden( ent ) ) {
+				break;
+#endif
 			} else {
 				switch ( tr.currentModel->type ) {
 				case MOD_MESH:
@@ -1635,7 +1639,15 @@ R_GenerateDrawSurfs
 ====================
 */
 void R_GenerateDrawSurfs( void ) {
+#ifdef USE_NATIVE_X11
+	int first = tr.refdef.numDrawSurfs;
+#endif
+
 	R_AddWorldSurfaces();
+
+#ifdef USE_NATIVE_X11
+	R_HideSurfaces( first );
+#endif
 
 	R_AddPolygonSurfaces();
 

@@ -651,6 +651,7 @@ typedef struct srfGridMesh_s {
 
 	// dynamic lighting information
 	int				dlightBits[SMP_FRAMES];
+	int				lastShown;		// see tr_occlude.c
 
 	// culling information
 	vec3_t meshBounds[2];
@@ -680,6 +681,7 @@ typedef struct {
 
 	// dynamic lighting information
 	int			dlightBits[SMP_FRAMES];
+	int			lastShown;		// see tr_occlude.c
 
 	// triangle definitions (no normals at points)
 	int numPoints;
@@ -696,6 +698,7 @@ typedef struct {
 
 	// dynamic lighting information
 	int				dlightBits[SMP_FRAMES];
+	int				lastShown;		// see tr_occlude.c
 
 	// culling information (FIXME: use this!)
 	vec3_t bounds[2];
@@ -1216,6 +1219,11 @@ extern cvar_t	*r_bakeMegs;	// texture memory to use for that
 extern cvar_t	*r_bakePage;	// size of those textures: 512 or 1024
 extern cvar_t	*r_bakeDetail;	// how much of the walls' detail to keep at least, 1 = all
 
+extern cvar_t	*r_occlude;		// leave out what is hidden behind walls
+void R_HideSurfaces( int first );
+qboolean R_ModelHidden( const trRefEntity_t *ent );
+void R_ReportHidden( void );
+void RB_ShowFrame( void );
 void R_BakeLight( world_t *world );
 void RB_CountBakedPages( void );
 void R_ReportBakedPages( void );

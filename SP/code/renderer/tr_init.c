@@ -157,6 +157,7 @@ cvar_t  *r_finish;
 #ifdef USE_NATIVE_X11
 cvar_t	*r_smp;
 cvar_t	*r_bakeLight;
+cvar_t	*r_occlude;
 cvar_t	*r_bakeMegs;
 cvar_t	*r_bakePage;
 cvar_t	*r_bakeDetail;
@@ -1217,6 +1218,7 @@ void R_Register( void ) {
 #ifdef USE_NATIVE_X11
 	r_smp = ri.Cvar_Get( "r_smp", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_skyCull = ri.Cvar_Get( "r_skyCull", "1", 0 );
+	r_occlude = ri.Cvar_Get( "r_occlude", "1", CVAR_ARCHIVE );
 	r_bakeLight = ri.Cvar_Get( "r_bakeLight", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_bakeMegs = ri.Cvar_Get( "r_bakeMegs", "48", CVAR_ARCHIVE | CVAR_LATCH );
 	r_bakePage = ri.Cvar_Get( "r_bakePage", "512", CVAR_ARCHIVE | CVAR_LATCH );
@@ -1563,6 +1565,7 @@ void RE_Shutdown( qboolean destroyWindow ) {
 #ifdef USE_NATIVE_X11
 	R_StopRenderThread();
 	R_ReportBakedPages();
+	R_ReportHidden();
 #endif
 
 	R_DoneFreeType();

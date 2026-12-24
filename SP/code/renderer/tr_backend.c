@@ -1674,7 +1674,11 @@ const void  *RB_SwapBuffers( const void *data ) {
 
 	GLimp_LogComment( "***************** RB_SwapBuffers *****************\n\n\n" );
 
+#ifdef USE_NATIVE_X11
+	RB_ShowFrame();
+#else
 	GLimp_EndFrame();
+#endif
 
 	backEnd.projection2D = qfalse;
 

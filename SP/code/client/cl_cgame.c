@@ -767,6 +767,13 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 			cl.cameraMode = qtrue;  //----(SA)	added
 		}
 		startCamera( args[1], args[2] );
+		// skip the first scene as well, the way that the space key does
+		if ( cl.cameraMode && Cvar_VariableIntegerValue( "cl_quickStart" ) ) {
+			Cvar_Set( "cl_quickStart", "0" );
+			CL_AddReliableCommand( "cameraInterrupt", qfalse );
+			// for bench: what to do once play has begun
+			Cbuf_AddText( va( "%s\n", Cvar_VariableString( "cl_quickStartAction" ) ) );
+		}
 		return 0;
 
 //----(SA)	added
@@ -809,6 +816,13 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 			} else if ( VMA( 1 ) && !Q_stricmp( VMA( 1 ), "hbook3" ) )    { //----(SA)
 				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_BOOK3 );
 			} else if ( VMA( 1 ) && !Q_stricmp( VMA( 1 ), "pregame" ) )    { //----(SA) added
+				// what clicking on the briefing does, see ui_main.c
+				if ( Cvar_VariableIntegerValue( "cl_quickStart" ) ) {
+					VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_NONE );
+					Cbuf_AddText( "fade 0 0 0 0 3\n" );
+					Cvar_Set( "g_playerstart", "1" );
+					return 0;
+				}
 				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_PREGAME );
 			} else {
 				VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_CLIPBOARD );

@@ -24,7 +24,14 @@ run() {
 	cp $MODULES/*.so $home/main/ && chmod 755 $home/main/*.so || exit 1
 	cp misc/irix/demos/*.dm_50 $home/main/demos/
 	rm -f $home/main/*.pid
-	$BIN $ARGS +set fs_homepath $home "$@" +demo $demo > $OUT/$name.log 2>&1 &
+	# "cell" is the start of the first level, standing still
+	if [ $demo = cell ]; then
+		set -- "$@" +set timedemo 0 +set com_maxfps 0 +set com_introplayed 1 +set com_recommendedSet 1 \
+			+set cl_quickStart 1 +set cl_quickStartAction "wait 1000; quit" +spmap escape1
+	else
+		set -- "$@" +demo $demo
+	fi
+	$BIN $ARGS +set fs_homepath $home "$@" > $OUT/$name.log 2>&1 &
 	pid=$!
 	n=0
 	while kill -0 $pid 2>/dev/null; do
@@ -37,13 +44,13 @@ run() {
 		n=`expr $n + 1`
 	done
 	wait $pid 2>/dev/null
-	echo "$name: `grep 'frames.*seconds.*fps' $OUT/$name.log`"
+	echo "$name: `grep 'frames.*seconds.*fps' $OUT/$name.log` `grep 'Frames: ' $OUT/$name.log | tail -1`"
 }
 
-# one processor, then drawing on the second
-for demo in forest village1 escape2; do
-	run $demo-one $demo +set r_smp 0
-	run $demo-two $demo +set r_smp 1
+# with everything drawn, then without what is hidden behind walls
+for demo in cell escape2 village1 forest; do
+	run $demo-all $demo +set r_smp 1 +set r_occlude 0
+	run $demo-hide $demo +set r_smp 1 +set r_occlude 1
 done
 
 # note which functions use the time
@@ -56,6 +63,6 @@ unset IORTCW_PROFILE
 for demo in forest village1 escape2; do
 	run look-$demo $demo +set timedemo 0 +set r_noSwap 0 +set r_smp 1 +set activeAction "wait 150; screenshotJPEG; wait 100; screenshotJPEG; wait 10; quit"
 done
-grep "Render thread:" $OUT/*-two.log | sed 's/.*bench-results.//'
+grep "Render thread:" $OUT/*-all.log $OUT/*-hide.log | sed 's/.*bench-results.//'
 chmod -R a+rX $OUT
 echo "DONE"
