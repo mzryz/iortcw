@@ -65,6 +65,8 @@ enum {
 	ET_MOVER
 };
 
+static int numUpdated;	// entities from here on haven't been updated since AAS_InitEntities
+
 //===========================================================================
 //
 // Parameter:				-
@@ -108,6 +110,9 @@ int AAS_UpdateEntity( int entnum, bot_entitystate_t *state ) {
 	ent->i.number = entnum;
 	//updated so set valid flag
 	ent->i.valid = qtrue;
+	if ( entnum >= numUpdated ) {
+		numUpdated = entnum + 1;
+	}
 	//link everything the first frame
 
 	if ( ( *defaultaasworld ).numframes == 1 ) {
@@ -322,12 +327,22 @@ void AAS_ResetEntityLinks( void ) {
 // Returns:					-
 // Changes Globals:		-
 //===========================================================================
-void AAS_InvalidateEntities( void ) {
+void AAS_InitEntities( void ) {
 	int i;
 	for ( i = 0; i < ( *defaultaasworld ).maxentities; i++ )
 	{
 		( *defaultaasworld ).entities[i].i.valid = qfalse;
 		( *defaultaasworld ).entities[i].i.number = i;
+	} //end for
+	numUpdated = 0;
+} //end of the function AAS_InitEntities
+
+// this happens several times for each step of the game, so leave the many unused ones alone
+void AAS_InvalidateEntities( void ) {
+	int i;
+	for ( i = 0; i < numUpdated; i++ )
+	{
+		( *defaultaasworld ).entities[i].i.valid = qfalse;
 	} //end for
 } //end of the function AAS_InvalidateEntities
 //===========================================================================

@@ -413,7 +413,7 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 		unsigned int newDlights[2];
 
 		// if the node wasn't marked as potentially visible, exit
-		if ( node->visframe != tr.visCount ) {
+		if ( node->visframe[tr.visSet] != tr.visCount[tr.visSet] ) {
 			return;
 		}
 
@@ -610,6 +610,9 @@ static void R_MarkLeaves( void ) {
 	mnode_t *leaf, *parent;
 	int i;
 	int cluster;
+	int set = ( tr.refdef.rdflags & RDF_SKYBOXPORTAL ) ? 1 : 0;
+
+	tr.visSet = set;
 
 	// lockpvs lets designers walk around to determine the
 	// extent of the current pvs
@@ -625,7 +628,7 @@ static void R_MarkLeaves( void ) {
 	// hasn't changed, we don't need to mark everything again
 
 	// if r_showcluster was just turned on, remark everything
-	if ( tr.viewCluster == cluster && !tr.refdef.areamaskModified
+	if ( tr.viewCluster[set] == cluster && !memcmp( tr.visAreamask[set], tr.refdef.areamask, sizeof( tr.visAreamask[set] ) )
 		 && !r_showcluster->modified ) {
 		return;
 	}
@@ -637,19 +640,20 @@ static void R_MarkLeaves( void ) {
 		}
 	}
 
-	tr.visCount++;
-	tr.viewCluster = cluster;
+	tr.visCount[set]++;
+	Com_Memcpy( tr.visAreamask[set], tr.refdef.areamask, sizeof( tr.visAreamask[set] ) );
+	tr.viewCluster[set] = cluster;
 
-	if ( r_novis->integer || tr.viewCluster == -1 ) {
+	if ( r_novis->integer || tr.viewCluster[set] == -1 ) {
 		for ( i = 0 ; i < tr.world->numnodes ; i++ ) {
 			if ( tr.world->nodes[i].contents != CONTENTS_SOLID ) {
-				tr.world->nodes[i].visframe = tr.visCount;
+				tr.world->nodes[i].visframe[set] = tr.visCount[set];
 			}
 		}
 		return;
 	}
 
-	vis = R_ClusterPVS( tr.viewCluster );
+	vis = R_ClusterPVS( tr.viewCluster[set] );
 
 	for ( i = 0,leaf = tr.world->nodes ; i < tr.world->numnodes ; i++, leaf++ ) {
 		cluster = leaf->cluster;
@@ -669,10 +673,10 @@ static void R_MarkLeaves( void ) {
 
 		parent = leaf;
 		do {
-			if ( parent->visframe == tr.visCount ) {
+			if ( parent->visframe[set] == tr.visCount[set] ) {
 				break;
 			}
-			parent->visframe = tr.visCount;
+			parent->visframe[set] = tr.visCount[set];
 			parent = parent->parent;
 		} while ( parent );
 	}

@@ -802,7 +802,7 @@ typedef struct msurface_s {
 typedef struct mnode_s {
 	// common with leaf and node
 	int contents;               // -1 for nodes, to differentiate from leafs
-	int visframe;               // node needs to be traversed if current
+	int visframe[2];            // node needs to be traversed if current, see tr.visSet
 	vec3_t mins, maxs;          // for bounding box culling
 	struct mnode_s  *parent;
 
@@ -1056,7 +1056,11 @@ typedef struct {
 typedef struct {
 	qboolean registered;                    // cleared at shutdown, set at beginRegistration
 
-	int visCount;                           // incremented every time a new vis cluster is entered
+	// A portal sky is a second view from somewhere else in the map in each frame,
+	// so what is visible is remembered for both, and only found again after a change
+	int visSet;                             // 0 for the world, 1 for the portal sky
+	int visCount[2];                        // incremented every time a new vis cluster is entered
+	byte visAreamask[2][MAX_MAP_AREA_BYTES];
 	int frameCount;                         // incremented every frame
 	int sceneCount;                         // incremented every scene
 	int viewCount;                          // incremented every view (twice a scene if portaled)
@@ -1107,7 +1111,7 @@ typedef struct {
 
 	trRefdef_t refdef;
 
-	int viewCluster;
+	int viewCluster[2];
 
 	vec3_t sunLight;                            // from the sky shader for this level
 	vec3_t sunDirection;
@@ -1123,6 +1127,8 @@ typedef struct {
 	int						smpFrame;			// toggles between 0 and 1 if r_smp is on
 	int frontEndMsec;                           // not in pc due to clearing issue
 	int frontEndTotal;							// reported at the end
+	int skiesSkipped;
+	qboolean farClipped;						// fog hides the farthest part of this view
 
 	//
 	// put large tables at the end, so most elements will be
@@ -1224,6 +1230,8 @@ extern cvar_t	*r_occlude;		// leave out what is hidden behind walls
 void R_HideSurfaces( int first );
 qboolean R_ModelHidden( const trRefEntity_t *ent );
 void R_ReportHidden( void );
+void R_SkipUnseenSky( const drawSurf_t *drawSurfs, int numDrawSurfs );
+void R_ForgetSky( void );
 void RB_ShowFrame( void );
 void R_BakeLight( world_t *world );
 void RB_CountBakedPages( void );

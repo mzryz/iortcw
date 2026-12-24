@@ -28,6 +28,10 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_local.h"
 
+#ifdef USE_NATIVE_X11
+static drawSurfsCommand_t *skyCommand;	// not drawn yet
+#endif
+
 /*
 =====================
 R_PerformanceCounters
@@ -54,7 +58,7 @@ void R_PerformanceCounters( void ) {
 				   tr.pc.c_sphere_cull_md3_in, tr.pc.c_sphere_cull_md3_clip, tr.pc.c_sphere_cull_md3_out,
 				   tr.pc.c_box_cull_md3_in, tr.pc.c_box_cull_md3_clip, tr.pc.c_box_cull_md3_out );
 	} else if ( r_speeds->integer == 3 ) {
-		ri.Printf( PRINT_ALL, "viewcluster: %i\n", tr.viewCluster );
+		ri.Printf( PRINT_ALL, "viewcluster: %i\n", tr.viewCluster[0] );
 	} else if ( r_speeds->integer == 4 ) {
 		if ( backEnd.pc.c_dlightVertexes ) {
 			ri.Printf( PRINT_ALL, "dlight srf:%i  culled:%i  verts:%i  tris:%i\n",
@@ -88,6 +92,9 @@ R_IssueRenderCommands
 void R_IssueRenderCommands( qboolean runPerformanceCounters ) {
 	renderCommandList_t *cmdList;
 
+#ifdef USE_NATIVE_X11
+	R_ForgetSky();
+#endif
 	cmdList = &backEndData->commands;
 	assert( cmdList );
 	// add an end-of-list command
@@ -211,7 +218,49 @@ void    R_AddDrawSurfCmd( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 
 	cmd->refdef = tr.refdef;
 	cmd->viewParms = tr.viewParms;
+
+#ifdef USE_NATIVE_X11
+	if ( ( tr.refdef.rdflags & RDF_SKYBOXPORTAL ) && !tr.viewParms.isPortal ) {
+		skyCommand = cmd;
+	}
+#endif
 }
+
+#ifdef USE_NATIVE_X11
+/*
+=============
+R_SkipUnseenSky
+
+Called for the view of the world, with everything in it.  A portal sky was put into the
+list of commands before it, but only shows where the world has a sky surface.
+=============
+*/
+void R_SkipUnseenSky( const drawSurf_t *drawSurfs, int numDrawSurfs ) {
+	int i;
+
+	if ( !skyCommand || !r_occlude->integer || ( tr.refdef.rdflags & ( RDF_SKYBOXPORTAL | RDF_NOWORLDMODEL ) ) ||
+		tr.viewParms.isPortal || tr.farClipped || !r_drawworld->integer ) {
+		return;
+	}
+	for ( i = 0 ; i < numDrawSurfs ; i++ ) {
+		const shader_t *shader = tr.sortedShaders[( drawSurfs[i].sort >> QSORT_SHADERNUM_SHIFT ) & ( MAX_SHADERS - 1 )];
+
+		// it could also be seen in a mirror
+		if ( shader->isSky || shader->sort <= SS_PORTAL ) {
+			skyCommand = NULL;
+			return;
+		}
+	}
+	skyCommand->numDrawSurfs = 0;
+	skyCommand = NULL;
+	tr.skiesSkipped++;
+}
+
+// the list that it's in is about to be drawn
+void R_ForgetSky( void ) {
+	skyCommand = NULL;
+}
+#endif
 
 
 /*

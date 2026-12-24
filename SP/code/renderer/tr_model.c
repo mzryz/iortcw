@@ -1818,7 +1818,7 @@ void RE_BeginRegistration( glconfig_t *glconfigOut ) {
 
 	R_IssuePendingRenderCommands();
 
-	tr.viewCluster = -1;        // force markleafs to regenerate
+	tr.viewCluster[0] = tr.viewCluster[1] = -1;        // force markleafs to regenerate
 	R_ClearFlares();
 	RE_ClearScene();
 

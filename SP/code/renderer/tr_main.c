@@ -733,6 +733,7 @@ static void R_SetFarClip( void ) {
 	if ( r_zfar->value ) {
 
 		tr.viewParms.zFar = r_zfar->integer;
+		tr.farClipped = qtrue;
 		R_SetFrameFog();
 
 		if ( r_speeds->integer == 5 ) {
@@ -783,7 +784,12 @@ static void R_SetFarClip( void ) {
 	}
 
 	tr.viewParms.zFar = sqrt( farthestCornerDistance );
-	R_SetFrameFog();
+	{
+		float zFar = tr.viewParms.zFar;
+
+		R_SetFrameFog();
+		tr.farClipped = tr.viewParms.zFar < zFar;
+	}
 }
 
 /*
@@ -1781,6 +1787,9 @@ void R_RenderView( viewParms_t *parms ) {
 		numDrawSurfs = MAX_DRAWSURFS;
 	}
 
+#ifdef USE_NATIVE_X11
+	R_SkipUnseenSky( tr.refdef.drawSurfs + firstDrawSurf, numDrawSurfs - firstDrawSurf );
+#endif
 	R_SortDrawSurfs( tr.refdef.drawSurfs + firstDrawSurf, numDrawSurfs - firstDrawSurf );
 
 	// draw main system development information (surface outlines, etc)

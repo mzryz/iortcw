@@ -2747,7 +2747,14 @@ static void Com_WaitFor( int msec ) {
 	}
 }
 
+static struct {
+	int		time, msec;
+} longSteps[8];
+static int numLongSteps;
+
 static void Com_ReportTimes( void ) {
+	int i;
+
 	if ( mainTimes.frames ) {
 		Com_Printf( "Sleeping for 1 ms takes %.1f ms\n", sleepLength );
 		Com_Printf( "Main thread: %d frames, %.1f ms client (longest %.0f), %.1f ms server, %.1f ms waiting for the next frame, %d sleeps\n",
@@ -2756,6 +2763,9 @@ static void Com_ReportTimes( void ) {
 		if ( mainTimes.gameFrames ) {
 			Com_Printf( "Game: %d steps, %.1f ms each, longest %.0f\n", mainTimes.gameFrames,
 				mainTimes.server / mainTimes.gameFrames, mainTimes.longestServer );
+			for ( i = 0 ; i < numLongSteps ; i++ ) {
+				Com_Printf( "  %d ms in step %d\n", longSteps[i].msec, longSteps[i].time );
+			}
 		}
 	}
 	mainTimes.frames = 0;
@@ -2948,6 +2958,10 @@ void Com_Frame( void ) {
 		mainTimes.waiting += waited;
 		mainTimes.server += serverMsec;
 		mainTimes.client += clientMsec;
+		if ( serverMsec > 40 && numLongSteps < ARRAY_LEN( longSteps ) ) {
+			longSteps[numLongSteps].time = mainTimes.gameFrames;
+			longSteps[numLongSteps++].msec = serverMsec;
+		}
 		mainTimes.longestServer = MAX( mainTimes.longestServer, serverMsec );
 		mainTimes.longestClient = MAX( mainTimes.longestClient, clientMsec );
 	}

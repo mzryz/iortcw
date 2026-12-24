@@ -997,6 +997,7 @@ void Com_Shutdown( void );
 #ifdef USE_NATIVE_X11
 extern int	com_gameSteps;
 void		Sys_ProfileStart( void );		// code/irix/profile.c
+void		Sys_ProfileModule( const char *name, void *address );
 #endif
 
 

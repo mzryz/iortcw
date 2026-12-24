@@ -1,6 +1,9 @@
 #!/bin/ksh
-# Rebuild, then replay three recorded walks (demos) and report the frame rates.
-# Nothing waits for the monitor, so the window stays still or black meanwhile.
+# Rebuild, then measure how fast the game runs.  Nothing waits for the monitor,
+# so the window stays still or black meanwhile.
+#	./bench			standing in the first level, and the castle demo
+#	./bench full		everything below
+#	./bench forest steps	only these: cell escape2 village1 forest shown steps pictures
 cd `dirname $0` || exit 1
 umask 022
 HERE=`pwd`
@@ -28,6 +31,10 @@ run() {
 	if [ $demo = cell ]; then
 		set -- "$@" +set timedemo 0 \
 			+set cl_quickStart 1 +set cl_quickStartAction "wait 1000; quit" +spmap escape1
+	# "steps" is the same without drawing, and with a step of the game in every frame
+	elif [ $demo = steps ]; then
+		set -- "$@" +set timedemo 0 +set cl_quickStart 1 \
+			+set cl_quickStartAction "r_norefresh 1; fixedtime 50; wait 4000; quit" +spdevmap escape1
 	else
 		set -- "$@" +demo $demo
 	fi
@@ -47,24 +54,37 @@ run() {
 	echo "$name: `grep 'frames.*seconds.*fps' $OUT/$name.log` `grep 'Frames: ' $OUT/$name.log | tail -1`"
 }
 
-for demo in cell escape2 village1 forest; do
-	run $demo-now $demo +set r_smp 1
-done
-# standing still again, this time on the screen at up to 60 fps, as when playing
-run cell-shown cell +set r_smp 1 +set r_noSwap 0 +set com_maxfps 60
+# what to run, one after the other
+[ $# = 0 ] && set -- cell escape2
+[ "$1" = full ] && set -- cell escape2 village1 forest shown steps pictures
 
-# note which functions use the time
-IORTCW_PROFILE=$OUT/escape2.prof
-export IORTCW_PROFILE
-run escape2-prof escape2 +set r_smp 1
-IORTCW_PROFILE=$OUT/cell.prof
-run cell-prof cell +set r_smp 1
-unset IORTCW_PROFILE
-
-# a picture of each level, to see that it's drawn correctly
-for demo in forest village1 escape2; do
-	run look-$demo $demo +set timedemo 0 +set r_noSwap 0 +set r_smp 1 +set activeAction "wait 150; screenshotJPEG; wait 100; screenshotJPEG; wait 10; quit"
+LOGS=
+for what in "$@"; do
+	# notes which functions use the time
+	IORTCW_PROFILE=$OUT/$what.prof
+	export IORTCW_PROFILE
+	case $what in
+	cell|escape2|village1|forest|steps)
+		run $what-now $what +set r_smp 1
+		LOGS="$LOGS $OUT/$what-now.log"
+		;;
+	shown)
+		# "cell" on the screen at up to 60 fps, as when playing
+		run cell-shown cell +set r_smp 1 +set r_noSwap 0 +set com_maxfps 60
+		LOGS="$LOGS $OUT/cell-shown.log"
+		;;
+	pictures)
+		# to see that everything is drawn correctly
+		unset IORTCW_PROFILE
+		for demo in forest village1 escape2; do
+			run look-$demo $demo +set timedemo 0 +set r_noSwap 0 +set r_smp 1 +set activeAction "wait 150; screenshotJPEG; wait 100; screenshotJPEG; wait 10; quit"
+		done
+		;;
+	*)
+		echo "$what: there is no such run"
+		;;
+	esac
 done
-egrep "Render thread:|Main thread:|Game:|Sleeping|Preparing|Hidden" $OUT/*-now.log $OUT/cell-shown.log | sed 's/.*bench-results.//'
+[ -n "$LOGS" ] && egrep "Render thread:|Main thread:|Game:|Sleeping|Preparing|Hidden|Portal| in step" /dev/null $LOGS | sed 's/.*bench-results.//'
 chmod -R a+rX $OUT
 echo "DONE"

@@ -614,6 +614,9 @@ void *Sys_LoadGameDll(const char *name,
 	}
 
 	Com_DPrintf ( "Sys_LoadGameDll(%s) found vmMain function at %p\n", name, *entryPoint );
+#ifdef USE_NATIVE_X11
+	Sys_ProfileModule( name, (void *)*entryPoint );
+#endif
 	dllEntry( systemcalls );
 
 	return libHandle;

@@ -554,6 +554,10 @@ void R_ReportHidden( void ) {
 	if ( paceFrames ) {
 		ri.Printf( PRINT_ALL, "Preparing the lists to draw: %.1f ms a frame\n", (float)tr.frontEndTotal / paceFrames );
 	}
+	if ( tr.skiesSkipped ) {
+		ri.Printf( PRINT_ALL, "Portal sky out of sight in %d frames\n", tr.skiesSkipped );
+	}
+	tr.skiesSkipped = 0;
 	tr.frontEndTotal = 0;
 	paceFrames = 0;
 	paceMsec = paceShowing = 0;

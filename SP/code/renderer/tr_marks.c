@@ -52,8 +52,8 @@ Out must have space for two more vertexes than in
 static void R_ChopPolyBehindPlane( int numInPoints, vec3_t inPoints[MAX_VERTS_ON_POLY],
 								   int *numOutPoints, vec3_t outPoints[MAX_VERTS_ON_POLY],
 								   vec3_t normal, vec_t dist, vec_t epsilon ) {
-	float dists[MAX_VERTS_ON_POLY + 4] = { 0 };
-	int sides[MAX_VERTS_ON_POLY + 4] = { 0 };
+	float dists[MAX_VERTS_ON_POLY + 4];		// set as far as numInPoints below
+	int sides[MAX_VERTS_ON_POLY + 4];
 	int counts[3];
 	float dot;
 	int i, j;
@@ -148,7 +148,7 @@ void R_BoxSurfaces_r( mnode_t *node, vec3_t mins, vec3_t maxs, surfaceType_t **l
 	msurface_t  *surf, **mark;
 
 	// RF, if this node hasn't been rendered recently, ignore it
-	if ( node->visframe < tr.visCount - 2 ) { // allow us to be a few frames behind
+	if ( node->visframe[0] < tr.visCount[0] - 1 ) { // allow us to be a frame behind
 		return;
 	}
 

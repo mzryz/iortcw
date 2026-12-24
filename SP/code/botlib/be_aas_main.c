@@ -430,7 +430,7 @@ int AAS_Setup( void ) {
 	}
 	( *aasworld ).entities = (aas_entity_t *) GetClearedHunkMemory( ( *aasworld ).maxentities * sizeof( aas_entity_t ) );
 	//invalidate all the entities
-	AAS_InvalidateEntities();
+	AAS_InitEntities();
 
 	//force some recalculations
 	//LibVarSet("forceclustering", "1");			//force clustering calculation

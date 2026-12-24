@@ -40,6 +40,7 @@ or (at your option) any later version.
 #endif
 
 void Sys_ProfileStart( void );
+void Sys_ProfileModule( const char *name, void *address );
 
 #ifdef SAMPLE_PC
 
@@ -97,6 +98,12 @@ static const char *landmarks[] = {
 	"alWriteFrames", "alGetFilled", "alGetFillable", "XPending", "XSync"
 };
 
+static struct {
+	char			name[32];
+	unsigned long	address;
+} modules[16];
+static int numModules;
+
 static void ProfileWrite( void )
 {
 	struct itimerval	off;
@@ -126,6 +133,9 @@ static void ProfileWrite( void )
 			fprintf( f, "# at %lx %s\n", (unsigned long)address, landmarks[i] );
 	}
 
+	for( i = 0; i < numModules; i++ )
+		fprintf( f, "# module %lx %s\n", modules[i].address, modules[i].name );
+
 	qsort( samples, numSamples, sizeof( samples[0] ), CompareSamples );
 	for( i = 0; i < numSamples; i = j )
 	{
@@ -144,6 +154,18 @@ static void ProfileWrite( void )
 			info.fname, samples[i].pc - (unsigned long)info.fbase, info.sname ? info.sname : "-" );
 	}
 	fclose( f );
+}
+
+// remembers the address of a module's vmMain
+void Sys_ProfileModule( const char *name, void *address )
+{
+	if( numModules < (int)( sizeof( modules ) / sizeof( modules[0] ) ) )
+	{
+		const char *slash = strrchr( name, '/' );
+
+		strncpy( modules[numModules].name, slash ? slash + 1 : name, sizeof( modules[0].name ) - 1 );
+		modules[numModules++].address = (unsigned long)address;
+	}
 }
 
 void Sys_ProfileStart( void )
@@ -173,6 +195,10 @@ void Sys_ProfileStart( void )
 }
 
 #else
+
+void Sys_ProfileModule( const char *name, void *address )
+{
+}
 
 void Sys_ProfileStart( void )
 {
