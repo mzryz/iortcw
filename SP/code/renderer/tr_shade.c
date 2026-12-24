@@ -1251,9 +1251,9 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input ) {
 				( GLS_SRCBLEND_ZERO | GLS_DSTBLEND_SRC_COLOR ) ) ) {
 				static const float white[4] = { 1, 1, 1, 1 };
 
-				qglFogfv( GL_FOG_COLOR, white );
+				R_FogColor( white );
 				R_DrawElements( input->numIndexes, input->indexes );
-				qglFogfv( GL_FOG_COLOR, fogColorNow );
+				R_FogColor( fogColorNow );
 			} else
 #endif
 			R_DrawElements( input->numIndexes, input->indexes );
@@ -1317,8 +1317,11 @@ void RB_StageIteratorGeneric( void ) {
 	//
 	if ( tess.numPasses > 1 || shader->multitextureEnv ) {
 		setArraysOnce = qfalse;
-		qglDisableClientState( GL_COLOR_ARRAY );
-		qglDisableClientState( GL_TEXTURE_COORD_ARRAY );
+		// this only matters for locking them
+		if ( qglLockArraysEXT ) {
+			qglDisableClientState( GL_COLOR_ARRAY );
+			qglDisableClientState( GL_TEXTURE_COORD_ARRAY );
+		}
 	} else
 	{
 		setArraysOnce = qtrue;

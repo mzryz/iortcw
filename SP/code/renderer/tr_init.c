@@ -960,6 +960,7 @@ const void *RB_TakeVideoFrameCmd( const void *data )
 ** GL_SetDefaultState
 */
 void GL_SetDefaultState( void ) {
+	R_ForgetFogState();
 	qglClearDepth( 1.0f );
 
 	qglCullFace( GL_FRONT );

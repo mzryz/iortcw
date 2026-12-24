@@ -2075,6 +2075,8 @@ extern glfogType_t glfogNum;                    // fog type to use (from the fog
 extern qboolean fogIsOn;
 
 extern void         R_FogOff( void );
+extern void			R_FogColor( const vec4_t color );
+extern void			R_ForgetFogState( void );
 extern void         R_FogOn( void );
 
 extern void R_SetFog( int fogvar, int var1, int var2, float r, float g, float b, float density );

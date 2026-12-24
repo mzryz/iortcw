@@ -61,6 +61,29 @@ glfogType_t glfogNum = FOG_NONE;
 qboolean fogIsOn = qfalse;
 vec4_t fogColorNow;
 
+// what OpenGL has been told
+typedef struct {
+	int		mode, hint;
+	float	density, start, end;
+} fogState_t;
+static fogState_t	fogState;
+static vec4_t	fogStateColor;
+static qboolean	fogStateKnown, fogStateColorKnown;
+
+// after OpenGL has been started again
+void R_ForgetFogState( void ) {
+	fogStateKnown = fogStateColorKnown = qfalse;
+}
+
+void R_FogColor( const vec4_t color ) {
+	if ( fogStateColorKnown && !memcmp( color, fogStateColor, sizeof( fogStateColor ) ) ) {
+		return;
+	}
+	Vector4Copy( color, fogStateColor );
+	fogStateColorKnown = qtrue;
+	qglFogfv( GL_FOG_COLOR, color );
+}
+
 
 /*
 =================
@@ -68,6 +91,7 @@ R_Fog (void)
 =================
 */
 void R_Fog( glfog_t *curfog ) {
+	fogState_t now;
 
 	if ( !r_wolffog->integer ) {
 		R_FogOff();
@@ -94,28 +118,37 @@ void R_Fog( glfog_t *curfog ) {
 
 	R_FogOn();
 
-	qglFogi( GL_FOG_MODE, curfog->mode );
-	qglFogfv( GL_FOG_COLOR, curfog->color );
-	Vector4Copy( curfog->color, fogColorNow );
-	qglFogf( GL_FOG_DENSITY, curfog->density );
-	qglHint( GL_FOG_HINT, curfog->hint );
-
+	// every surface comes here, and changing any of these can make OpenGL work out a
+	// whole table again
+	Com_Memset( &now, 0, sizeof( now ) );
+	now.mode = curfog->mode;
+	now.hint = curfog->hint;
+	now.density = curfog->density;
+	now.start = curfog->start;
+	now.end = curfog->end;
 	if ( backEnd.refdef.rdflags & RDF_SNOOPERVIEW ) {
-		qglFogf( GL_FOG_START, curfog->end );       // snooper starts GL fog out further
-	} else {
-		qglFogf( GL_FOG_START, curfog->start );
+		now.start = curfog->end;		// snooper starts GL fog out further
+		now.end = curfog->end + 1000;	// snooper ends GL fog out further.  this works fine with our maps, but could be 'funky' with later maps
+	}
+	if ( r_zfar->value ) {             // (SA) allow override for helping level designers test fog distances
+		now.end = r_zfar->value;
 	}
 
-	if ( r_zfar->value ) {             // (SA) allow override for helping level designers test fog distances
-		qglFogf( GL_FOG_END, r_zfar->value );
-	} else {
-		if ( backEnd.refdef.rdflags & RDF_SNOOPERVIEW ) {
-			qglFogf( GL_FOG_END, curfog->end + 1000 );      // snooper ends GL fog out further.  this works fine with our maps, but could be 'funky' with later maps
-		}
-		else {
-			qglFogf( GL_FOG_END, curfog->end );
-		}
+	R_FogColor( curfog->color );
+	Vector4Copy( curfog->color, fogColorNow );
+	qglClearColor( curfog->color[0], curfog->color[1], curfog->color[2], curfog->color[3] );
+
+	if ( fogStateKnown && !memcmp( &now, &fogState, sizeof( now ) ) ) {
+		return;
 	}
+	fogState = now;
+	fogStateKnown = qtrue;
+
+	qglFogi( GL_FOG_MODE, now.mode );
+	qglFogf( GL_FOG_DENSITY, now.density );
+	qglHint( GL_FOG_HINT, now.hint );
+	qglFogf( GL_FOG_START, now.start );
+	qglFogf( GL_FOG_END, now.end );
 
 #ifndef USE_OPENGLES
 //----(SA)	added
@@ -125,10 +158,6 @@ void R_Fog( glfog_t *curfog ) {
 	}
 //----(SA)	end
 #endif
-
-	qglClearColor( curfog->color[0], curfog->color[1], curfog->color[2], curfog->color[3] );
-
-
 }
 
 // Ridah, allow disabling fog temporarily
