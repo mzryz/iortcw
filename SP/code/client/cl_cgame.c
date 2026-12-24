@@ -1017,6 +1017,10 @@ void CL_InitCGame( void ) {
 }
 
 
+#ifdef USE_NATIVE_X11
+void Sys_ProfileStart( void );		// code/irix/profile.c
+#endif
+
 /*
 ====================
 CL_GameCommand
@@ -1292,6 +1296,9 @@ void CL_SetCGameTime( void ) {
 
 		if ( !clc.timeDemoStart ) {
 			clc.timeDemoStart = clc.timeDemoLastFrame = now;
+#ifdef USE_NATIVE_X11
+			Sys_ProfileStart();
+#endif
 			clc.timeDemoMinDuration = INT_MAX;
 			clc.timeDemoMaxDuration = 0;
 		}

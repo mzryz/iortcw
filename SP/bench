@@ -1,0 +1,62 @@
+#!/bin/ksh
+# Rebuild, then replay three recorded walks (demos) and report the frame rates.
+# Nothing waits for the monitor, so the window stays still or black meanwhile.
+# Skip the build with: NOBUILD=1 ./bench
+cd `dirname $0` || exit 1
+umask 022
+HERE=`pwd`
+OUT=$HERE/bench-results
+BIN=${BIN:-$HERE/build/IRIX/iowolfsp}
+MODULES=${MODULES:-$HERE/build/IRIX/main}
+RTCW=${RTCW:-$HERE/../../rtcw}
+LIMIT=${LIMIT:-240}
+DISPLAY=${SCREEN:-:0}
+export DISPLAY
+[ -n "$NOBUILD" ] || ./b || exit 1
+mkdir -p $OUT || exit 1
+
+ARGS="+set fs_basepath $RTCW +set com_introplayed 1 +set com_recommendedSet 1 +set sv_pure 0 +set vm_cgame 0 +set vm_game 0 +set vm_ui 0 +set r_fullscreen 0 +set r_mode 3 +set com_maxfps 0 +set timedemo 1 +set nextdemo quit +set r_noSwap 1 +set r_picmip 1 +set r_picmip2 2 +set r_texturebits 32 +set r_dynamiclight 0"
+
+# run NAME DEMO [settings]
+run() {
+	name=$1; demo=$2; shift 2
+	home=$OUT/$name
+	mkdir -p $home/main/demos
+	cp $MODULES/*.so $home/main/ && chmod 755 $home/main/*.so || exit 1
+	cp misc/irix/demos/*.dm_50 $home/main/demos/
+	rm -f $home/main/*.pid
+	$BIN $ARGS +set fs_homepath $home "$@" +demo $demo > $OUT/$name.log 2>&1 &
+	pid=$!
+	n=0
+	while kill -0 $pid 2>/dev/null; do
+		if [ $n -ge $LIMIT ]; then
+			echo "  $name: still going after $LIMIT seconds, stopping it"
+			kill $pid; sleep 3; kill -9 $pid 2>/dev/null
+			break
+		fi
+		sleep 1
+		n=`expr $n + 1`
+	done
+	wait $pid 2>/dev/null
+	echo "$name: `grep 'frames.*seconds.*fps' $OUT/$name.log`"
+}
+
+# one processor, then drawing on the second
+for demo in forest village1 escape2; do
+	run $demo-one $demo +set r_smp 0
+	run $demo-two $demo +set r_smp 1
+done
+
+# note which functions use the time
+IORTCW_PROFILE=$OUT/forest.prof
+export IORTCW_PROFILE
+run forest-prof forest +set r_smp 1
+unset IORTCW_PROFILE
+
+# a picture of each level, to see that it's drawn correctly
+for demo in forest village1 escape2; do
+	run look-$demo $demo +set timedemo 0 +set r_noSwap 0 +set r_smp 1 +set activeAction "wait 150; screenshotJPEG; wait 100; screenshotJPEG; wait 10; quit"
+done
+grep "Render thread:" $OUT/*-two.log | sed 's/.*bench-results.//'
+chmod -R a+rX $OUT
+echo "DONE"

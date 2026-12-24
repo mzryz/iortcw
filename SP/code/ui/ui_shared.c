@@ -1077,7 +1077,7 @@ int Menu_ItemsMatchingGroup( menuDef_t *menu, const char *name ) {
 	int wildcard = -1;  // if wildcard is set, it's value is the number of characters to compare
 
 
-	pdest = strstr( name, "*" ); // allow wildcard strings (ex.  "hide nb_*" would translate to "hide nb_pg1; hide nb_extra" etc)
+	pdest = (char *)strstr( name, "*" ); // allow wildcard strings (ex.  "hide nb_*" would translate to "hide nb_pg1; hide nb_extra" etc)
 	if ( pdest ) {
 		wildcard = pdest - name;
 	}

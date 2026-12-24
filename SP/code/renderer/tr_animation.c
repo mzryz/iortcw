@@ -85,6 +85,7 @@ static int totalrv, totalrt, totalv, totalt;    //----(SA)
 
 //-----------------------------------------------------------------------------
 
+#ifndef BONE_TAGS_ONLY
 static float RB_ProjectRadius( float r, vec3_t location ) {
 	float pr;
 	float dist;
@@ -407,6 +408,8 @@ void R_AddAnimSurfaces( trRefEntity_t *ent ) {
 	}
 }
 
+#endif // BONE_TAGS_ONLY
+
 static ID_INLINE void LocalMatrixTransformVector( vec3_t in, vec3_t mat[ 3 ], vec3_t out ) {
 	out[ 0 ] = in[ 0 ] * mat[ 0 ][ 0 ] + in[ 1 ] * mat[ 0 ][ 1 ] + in[ 2 ] * mat[ 0 ][ 2 ];
 	out[ 1 ] = in[ 0 ] * mat[ 1 ][ 0 ] + in[ 1 ] * mat[ 1 ][ 1 ] + in[ 2 ] * mat[ 1 ][ 2 ];
@@ -546,7 +549,7 @@ static ID_INLINE void Matrix3Transpose( const vec3_t matrix[3], vec3_t transpose
 R_CalcBone
 ==============
 */
-void R_CalcBone( mdsHeader_t *header, const refEntity_t *refent, int boneNum ) {
+static void R_CalcBone( mdsHeader_t *header, const refEntity_t *refent, int boneNum ) {
 	int j;
 
 	thisBoneInfo = &boneInfo[boneNum];
@@ -698,7 +701,7 @@ void R_CalcBone( mdsHeader_t *header, const refEntity_t *refent, int boneNum ) {
 R_CalcBoneLerp
 ==============
 */
-void R_CalcBoneLerp( mdsHeader_t *header, const refEntity_t *refent, int boneNum ) {
+static void R_CalcBoneLerp( mdsHeader_t *header, const refEntity_t *refent, int boneNum ) {
 	int j;
 
 	thisBoneInfo = &boneInfo[boneNum];
@@ -867,7 +870,7 @@ R_CalcBones
 	The list of bones[] should only be built and modified from within here
 ==============
 */
-void R_CalcBones( mdsHeader_t *header, const refEntity_t *refent, int *boneList, int numBones ) {
+static void R_CalcBones( mdsHeader_t *header, const refEntity_t *refent, int *boneList, int numBones ) {
 
 	int i;
 	int     *boneRefs;
@@ -1041,6 +1044,7 @@ void R_CalcBones( mdsHeader_t *header, const refEntity_t *refent, int *boneList,
 #define DBG_SHOWTIME    ;
 #endif
 
+#ifndef BONE_TAGS_ONLY
 /*
 ==============
 RB_SurfaceAnim
@@ -1285,12 +1289,14 @@ void RB_SurfaceAnim( mdsSurface_t *surface ) {
 
 }
 
+#else // BONE_TAGS_ONLY
+
 /*
 ===============
 R_RecursiveBoneListAdd
 ===============
 */
-void R_RecursiveBoneListAdd( int bi, int *boneList, int *numBones, mdsBoneInfo_t *boneInfoList ) {
+static void R_RecursiveBoneListAdd( int bi, int *boneList, int *numBones, mdsBoneInfo_t *boneInfoList ) {
 
 	if ( boneInfoList[ bi ].parent >= 0 ) {
 
@@ -1356,6 +1362,9 @@ int R_GetBoneTag( orientation_t *outTag, mdsHeader_t *mds, int startTagIndex, co
 	return i;
 }
 
+#endif // BONE_TAGS_ONLY
+
+#ifndef BONE_TAGS_ONLY
 // copied and adapted from tr_mesh.c
 
 /*
@@ -1843,4 +1852,4 @@ void MC_UnCompress(float mat[3][4],const unsigned char * comp)
 	val-=1<<(MC_BITS_VECT-1);
 	mat[2][2]=((float)(val))*MC_SCALE_VECT;
 }
-
+#endif // BONE_TAGS_ONLY

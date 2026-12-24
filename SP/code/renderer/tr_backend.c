@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "qgl.h"
 
 backEndData_t  *backEndData;
+backEndData_t	*backEndDataFrames[SMP_FRAMES];
 backEndState_t backEnd;
 
 
@@ -62,7 +63,7 @@ void GL_Bind( image_t *image ) {
 
 	if ( glState.currenttextures[glState.currenttmu] != texnum ) {
 		if ( image ) {
-			image->frameUsed = tr.frameCount;
+			image->frameUsed = backEnd.frameCount;
 		}
 		glState.currenttextures[glState.currenttmu] = texnum;
 		qglBindTexture( GL_TEXTURE_2D, texnum );
@@ -110,13 +111,13 @@ void GL_BindMultitexture( image_t *image0, GLuint env0, image_t *image1, GLuint 
 
 	if ( glState.currenttextures[1] != texnum1 ) {
 		GL_SelectTexture( 1 );
-		image1->frameUsed = tr.frameCount;
+		image1->frameUsed = backEnd.frameCount;
 		glState.currenttextures[1] = texnum1;
 		qglBindTexture( GL_TEXTURE_2D, texnum1 );
 	}
 	if ( glState.currenttextures[0] != texnum0 ) {
 		GL_SelectTexture( 0 );
-		image0->frameUsed = tr.frameCount;
+		image0->frameUsed = backEnd.frameCount;
 		glState.currenttextures[0] = texnum0;
 		qglBindTexture( GL_TEXTURE_2D, texnum0 );
 	}
@@ -425,6 +426,16 @@ void RB_BeginDrawingView( void ) {
 	//
 	// set the modelview matrix for the viewer
 	//
+#ifdef USE_NATIVE_X11
+	// Clearing depth after the viewport has been set corrupts the display on
+	// some SGI hardware (ioquake3 bug 5097).
+	// 0 = clear afterwards, 1 = clear before, but only within the view,
+	// 2 = clear before, using whatever scissor was last set
+	if ( r_clearOrder->integer == 1 ) {
+		qglScissor( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY,
+			backEnd.viewParms.viewportWidth, backEnd.viewParms.viewportHeight );
+	} else if ( r_clearOrder->integer != 2 )
+#endif
 	SetViewportAndScissor();
 
 	// ensures that depth writes are enabled for the depth clear
@@ -443,7 +454,7 @@ void RB_BeginDrawingView( void ) {
 	if ( r_uiFullScreen->integer ) {
 		clearBits = GL_DEPTH_BUFFER_BIT;    // (SA) always just clear depth for menus
 
-	} else if ( skyboxportal ) {
+	} else if ( backEnd.fog.skyboxportal ) {
 		if ( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) {   // portal scene, clear whatever is necessary
 			clearBits |= GL_DEPTH_BUFFER_BIT;
 
@@ -451,19 +462,19 @@ void RB_BeginDrawingView( void ) {
 
 				// try clearing first with the portal sky fog color, then the world fog color, then finally a default
 				clearBits |= GL_COLOR_BUFFER_BIT;
-				if ( glfogsettings[FOG_PORTALVIEW].registered ) {
-					qglClearColor( glfogsettings[FOG_PORTALVIEW].color[0], glfogsettings[FOG_PORTALVIEW].color[1], glfogsettings[FOG_PORTALVIEW].color[2], glfogsettings[FOG_PORTALVIEW].color[3] );
-				} else if ( glfogNum > FOG_NONE && glfogsettings[FOG_CURRENT].registered )      {
-					qglClearColor( glfogsettings[FOG_CURRENT].color[0], glfogsettings[FOG_CURRENT].color[1], glfogsettings[FOG_CURRENT].color[2], glfogsettings[FOG_CURRENT].color[3] );
+				if ( backEnd.fog.settings[FOG_PORTALVIEW].registered ) {
+					qglClearColor( backEnd.fog.settings[FOG_PORTALVIEW].color[0], backEnd.fog.settings[FOG_PORTALVIEW].color[1], backEnd.fog.settings[FOG_PORTALVIEW].color[2], backEnd.fog.settings[FOG_PORTALVIEW].color[3] );
+				} else if ( backEnd.fog.num > FOG_NONE && backEnd.fog.settings[FOG_CURRENT].registered )      {
+					qglClearColor( backEnd.fog.settings[FOG_CURRENT].color[0], backEnd.fog.settings[FOG_CURRENT].color[1], backEnd.fog.settings[FOG_CURRENT].color[2], backEnd.fog.settings[FOG_CURRENT].color[3] );
 				} else {
 //					qglClearColor ( 1.0, 0.0, 0.0, 1.0 );	// red clear for testing portal sky clear
 					qglClearColor( 0.5, 0.5, 0.5, 1.0 );
 				}
 			} else {                                                    // rendered sky (either clear color or draw quake sky)
-				if ( glfogsettings[FOG_PORTALVIEW].registered ) {
-					qglClearColor( glfogsettings[FOG_PORTALVIEW].color[0], glfogsettings[FOG_PORTALVIEW].color[1], glfogsettings[FOG_PORTALVIEW].color[2], glfogsettings[FOG_PORTALVIEW].color[3] );
+				if ( backEnd.fog.settings[FOG_PORTALVIEW].registered ) {
+					qglClearColor( backEnd.fog.settings[FOG_PORTALVIEW].color[0], backEnd.fog.settings[FOG_PORTALVIEW].color[1], backEnd.fog.settings[FOG_PORTALVIEW].color[2], backEnd.fog.settings[FOG_PORTALVIEW].color[3] );
 
-					if ( glfogsettings[FOG_PORTALVIEW].clearscreen ) {    // portal fog requests a screen clear (distance fog rather than quake sky)
+					if ( backEnd.fog.settings[FOG_PORTALVIEW].clearscreen ) {    // portal fog requests a screen clear (distance fog rather than quake sky)
 						clearBits |= GL_COLOR_BUFFER_BIT;
 					}
 				}
@@ -473,9 +484,9 @@ void RB_BeginDrawingView( void ) {
 
 			clearBits |= GL_DEPTH_BUFFER_BIT;   // this will go when I get the portal sky rendering way out in the zbuffer (or not writing to zbuffer at all)
 
-			if ( glfogNum > FOG_NONE && glfogsettings[FOG_CURRENT].registered ) {
+			if ( backEnd.fog.num > FOG_NONE && backEnd.fog.settings[FOG_CURRENT].registered ) {
 				if ( backEnd.refdef.rdflags & RDF_UNDERWATER ) {
-					if ( glfogsettings[FOG_CURRENT].mode == GL_LINEAR ) {
+					if ( backEnd.fog.settings[FOG_CURRENT].mode == GL_LINEAR ) {
 						clearBits |= GL_COLOR_BUFFER_BIT;
 					}
 
@@ -483,7 +494,7 @@ void RB_BeginDrawingView( void ) {
 					clearBits |= GL_COLOR_BUFFER_BIT;
 				}
 
-				qglClearColor( glfogsettings[FOG_CURRENT].color[0], glfogsettings[FOG_CURRENT].color[1], glfogsettings[FOG_CURRENT].color[2], glfogsettings[FOG_CURRENT].color[3] );
+				qglClearColor( backEnd.fog.settings[FOG_CURRENT].color[0], backEnd.fog.settings[FOG_CURRENT].color[1], backEnd.fog.settings[FOG_CURRENT].color[2], backEnd.fog.settings[FOG_CURRENT].color[3] );
 			}
 		}
 	} else {                                              // world scene with no portal sky
@@ -499,17 +510,17 @@ void RB_BeginDrawingView( void ) {
 
 			clearBits |= GL_COLOR_BUFFER_BIT;
 
-			if ( glfogsettings[FOG_CURRENT].registered ) { // try to clear fastsky with current fog color
-				qglClearColor( glfogsettings[FOG_CURRENT].color[0], glfogsettings[FOG_CURRENT].color[1], glfogsettings[FOG_CURRENT].color[2], glfogsettings[FOG_CURRENT].color[3] );
+			if ( backEnd.fog.settings[FOG_CURRENT].registered ) { // try to clear fastsky with current fog color
+				qglClearColor( backEnd.fog.settings[FOG_CURRENT].color[0], backEnd.fog.settings[FOG_CURRENT].color[1], backEnd.fog.settings[FOG_CURRENT].color[2], backEnd.fog.settings[FOG_CURRENT].color[3] );
 			} else {
 //				qglClearColor ( 0.0, 0.0, 1.0, 1.0 );	// blue clear for testing world sky clear
 				qglClearColor( 0.5, 0.5, 0.5, 1.0 );
 			}
 		} else {        // world scene, no portal sky, not fastsky, clear color if fog says to, otherwise, just set the clearcolor
-			if ( glfogsettings[FOG_CURRENT].registered ) { // try to clear fastsky with current fog color
-				qglClearColor( glfogsettings[FOG_CURRENT].color[0], glfogsettings[FOG_CURRENT].color[1], glfogsettings[FOG_CURRENT].color[2], glfogsettings[FOG_CURRENT].color[3] );
+			if ( backEnd.fog.settings[FOG_CURRENT].registered ) { // try to clear fastsky with current fog color
+				qglClearColor( backEnd.fog.settings[FOG_CURRENT].color[0], backEnd.fog.settings[FOG_CURRENT].color[1], backEnd.fog.settings[FOG_CURRENT].color[2], backEnd.fog.settings[FOG_CURRENT].color[3] );
 
-				if ( glfogsettings[FOG_CURRENT].clearscreen ) {   // world fog requests a screen clear (distance fog rather than quake sky)
+				if ( backEnd.fog.settings[FOG_CURRENT].clearscreen ) {   // world fog requests a screen clear (distance fog rather than quake sky)
 					clearBits |= GL_COLOR_BUFFER_BIT;
 				}
 			}
@@ -520,6 +531,11 @@ void RB_BeginDrawingView( void ) {
 	if ( clearBits ) {
 		qglClear( clearBits );
 	}
+#ifdef USE_NATIVE_X11
+	if ( r_clearOrder->integer == 1 || r_clearOrder->integer == 2 ) {
+		SetViewportAndScissor();
+	}
+#endif
 
 //----(SA)	done
 
@@ -599,6 +615,9 @@ void RB_ZombieFXInit( void ) {
 
 void RB_ZombieFXAddNewHit( int entityNum, const vec3_t hitPos, const vec3_t hitDir ) {
 	int part = 0;
+
+	// these are changed while drawing, too
+	R_WaitForRenderThread();
 
 	if ( entityNum == -1 ) {
 		// hack, reset data
@@ -917,6 +936,10 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 // GR - also extract tesselation flag
 		R_DecomposeSort( drawSurf->sort, &entityNum, &shader, &fogNum, &dlighted, &atiTess );
 
+		// what a surface says about its lights is left over from an earlier frame
+		// unless it has some in this one
+		backEnd.dlightMask = dlighted ? ~0 : 0;
+
 		//
 		// change the tess parameters if needed
 		// a "entityMergable" shader is a shader that can have surfaces from seperate
@@ -1219,6 +1242,7 @@ void RE_StretchRaw( int x, int y, int w, int h, int cols, int rows, const byte *
 
 void RE_UploadCinematic( int w, int h, int cols, int rows, const byte *data, int client, qboolean dirty ) {
 
+	R_TakeContext();
 	GL_Bind( tr.scratchImage[client] );
 
 	// if the scratchImage isn't in the format we want, specify it as a new texture
@@ -1669,7 +1693,7 @@ void RB_ExecuteRenderCommands( const void *data ) {
 	t1 = ri.Milliseconds();
 
 	while ( 1 ) {
-		data = PADP(data, sizeof(void *));
+		data = PADP(data, RENDER_COMMAND_ALIGN);
 
 		switch ( *(const int *)data ) {
 		case RC_SET_COLOR:

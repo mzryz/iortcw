@@ -154,6 +154,11 @@ cvar_t  *r_showtris;
 cvar_t  *r_showsky;
 cvar_t  *r_shownormals;
 cvar_t  *r_finish;
+#ifdef USE_NATIVE_X11
+cvar_t	*r_smp;
+cvar_t	*r_skyCull;
+cvar_t	*r_clearOrder;
+#endif
 cvar_t  *r_clear;
 cvar_t  *r_swapInterval;
 cvar_t  *r_textureMode;
@@ -613,6 +618,9 @@ R_TakeScreenshot
 void R_TakeScreenshot( int x, int y, int width, int height, char *name, qboolean jpeg ) {
 	static char	fileName[MAX_OSPATH]; // bad things if two screenshots per frame?
 	screenshotCommand_t	*cmd;
+
+	// saving it uses the rest of the engine
+	R_DrawOnMainThread( qfalse );
 
 	cmd = R_GetCommandBuffer( sizeof( *cmd ) );
 	if ( !cmd ) {
@@ -1202,6 +1210,12 @@ void R_Register( void ) {
 	r_ati_truform_normalmode        = ri.Cvar_Get( "r_ati_truform_normalmode", "QUADRATIC", CVAR_ARCHIVE );
 	r_ati_truform_pointmode         = ri.Cvar_Get( "r_ati_truform_pointmode", "CUBIC", CVAR_ARCHIVE );
 
+#ifdef USE_NATIVE_X11
+	r_smp = ri.Cvar_Get( "r_smp", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	r_skyCull = ri.Cvar_Get( "r_skyCull", "1", 0 );
+	r_clearOrder = ri.Cvar_Get( "r_clearOrder", "2", 0 );
+#endif
+
 	r_ati_fsaa_samples              = ri.Cvar_Get( "r_ati_fsaa_samples", "1", CVAR_ARCHIVE );       //DAJ valids are 1, 2, 4
 
 	r_ext_NV_fog_dist                   = ri.Cvar_Get( "r_ext_NV_fog_dist", "1", CVAR_ARCHIVE | CVAR_LATCH );
@@ -1468,14 +1482,24 @@ void R_Init( void ) {
 		max_polyverts = MAX_POLYVERTS;
 	}
 
-	ptr = ri.Hunk_Alloc( sizeof( *backEndData ) + sizeof(srfPoly_t) * max_polys + sizeof(polyVert_t) * max_polyverts, h_low);
-	backEndData = (backEndData_t *) ptr;
-	backEndData->polys = (srfPoly_t *) ((char *) ptr + sizeof( *backEndData ));
-	backEndData->polyVerts = (polyVert_t *) ((char *) ptr + sizeof( *backEndData ) + sizeof(srfPoly_t) * max_polys);
-
-	R_InitNextFrame();
-
 	InitOpenGL();
+#ifdef USE_NATIVE_X11
+	R_StartRenderThread();
+#endif
+
+	for ( i = 0; i < SMP_FRAMES; i++ ) {
+		backEndDataFrames[i] = NULL;
+#ifdef USE_NATIVE_X11
+		if ( i && !R_HaveRenderThread() ) {
+			continue;
+		}
+#endif
+		ptr = ri.Hunk_Alloc( sizeof( *backEndData ) + sizeof(srfPoly_t) * max_polys + sizeof(polyVert_t) * max_polyverts, h_low);
+		backEndDataFrames[i] = (backEndData_t *) ptr;
+		backEndDataFrames[i]->polys = (srfPoly_t *) ((char *) ptr + sizeof( *backEndData ));
+		backEndDataFrames[i]->polyVerts = (polyVert_t *) ((char *) ptr + sizeof( *backEndData ) + sizeof(srfPoly_t) * max_polys);
+	}
+	R_InitNextFrame();
 
 	R_InitImages();
 
@@ -1528,6 +1552,10 @@ void RE_Shutdown( qboolean destroyWindow ) {
 		R_DeleteTextures();
 	}
 
+#ifdef USE_NATIVE_X11
+	R_StopRenderThread();
+#endif
+
 	R_DoneFreeType();
 
 	// shut down platform specific OpenGL stuff
@@ -1576,6 +1604,9 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	static refexport_t re;
 
 	ri = *rimp;
+#ifdef USE_NATIVE_X11
+	R_WrapImports();
+#endif
 
 	memset( &re, 0, sizeof( re ) );
 

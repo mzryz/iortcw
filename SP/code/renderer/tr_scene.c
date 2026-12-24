@@ -54,6 +54,11 @@ R_InitNextFrame
 ====================
 */
 void R_InitNextFrame( void ) {
+#ifdef USE_NATIVE_X11
+	// the last frame may still be being drawn, so prepare the next elsewhere
+	tr.smpFrame = R_HaveRenderThread() ? tr.smpFrame ^ 1 : 0;
+#endif
+	backEndData = backEndDataFrames[tr.smpFrame];
 	backEndData->commands.used = 0;
 
 	r_firstSceneDrawSurf = 0;

@@ -34,6 +34,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "client.h"
 
 void S_Update_( void );
+#ifdef USE_NATIVE_X11
+int SNDDMA_MaxAhead( void );		// code/irix/irix_snd.c
+#endif
 void S_Base_StopAllSounds(void);
 void S_Base_StopBackgroundTrack( void );
 
@@ -429,6 +432,9 @@ void S_Base_BeginRegistration( void ) {
 }
 
 void S_memoryLoad(sfx_t	*sfx) {
+#ifdef USE_NATIVE_X11
+	S_FinishMixing();
+#endif
 	// load the sound file
 	if ( !S_LoadSound ( sfx ) ) {
 //		Com_Printf( S_COLOR_YELLOW "WARNING: couldn't load sound: %s\n", sfx->soundName );
@@ -860,6 +866,10 @@ void S_Base_ClearSoundBuffer( void ) {
 	if (!s_soundStarted)
 		return;
 
+#ifdef USE_NATIVE_X11
+	S_FinishMixing();
+#endif
+
 	// stop looping sounds
 	Com_Memset(loopSounds, 0, MAX_GENTITIES*sizeof(loopSound_t));
 	Com_Memset(loop_channels, 0, MAX_CHANNELS*sizeof(channel_t));
@@ -1212,6 +1222,10 @@ void S_Base_RawSamples( int stream, int samples, int rate, int width, int s_chan
 		return;
 	}
 	
+#ifdef USE_NATIVE_X11
+	S_FinishMixing();
+#endif
+
 	rawsamples = s_rawsamples[stream];
 
 	if ( s_muted->integer ) {
@@ -1434,8 +1448,14 @@ void S_Base_Update( void ) {
 		return;
 	}
 
+#ifndef USE_NATIVE_X11	// S_MixInBackground does this
 	// default to ZERO amplitude, overwrite if sound is playing
 	memset( s_entityTalkAmplitude, 0, sizeof( s_entityTalkAmplitude ) );
+#endif
+
+#ifdef USE_NATIVE_X11
+	S_FinishMixing();
+#endif
 
 	//
 	// debugging output
@@ -1565,6 +1585,14 @@ void S_Update_(void) {
 		ma = op;
 	}
 
+#ifdef USE_NATIVE_X11
+	// everything ahead of the current position is mixed again each frame, so
+	// don't go further than the output can take before the next one
+	if ( SNDDMA_MaxAhead() > 0 && ma > SNDDMA_MaxAhead() ) {
+		ma = SNDDMA_MaxAhead();
+	}
+#endif
+
 	// mix ahead of current position
 	endtime = s_soundtime + ma;
 
@@ -1578,7 +1606,11 @@ void S_Update_(void) {
 
 	SNDDMA_BeginPainting ();
 
+#ifdef USE_NATIVE_X11
+	S_MixInBackground( endtime );
+#else
 	S_PaintChannels (endtime);
+#endif
 
 	SNDDMA_Submit ();
 
@@ -1798,6 +1830,10 @@ void S_FreeOldestSound( void ) {
 	sfx_t	*sfx;
 	sndBuffer	*buffer, *nbuffer;
 
+#ifdef USE_NATIVE_X11
+	S_FinishMixing();
+#endif
+
 	oldest = Com_Milliseconds();
 	used = 0;
 
@@ -1832,6 +1868,9 @@ void S_Base_Shutdown( void ) {
 		return;
 	}
 
+#ifdef USE_NATIVE_X11
+	S_StopMixer();
+#endif
 	SNDDMA_Shutdown();
 	SND_shutdown();
 
@@ -1871,6 +1910,9 @@ qboolean S_Base_Init( soundInterface_t *si ) {
 		s_paintedtime = 0;
 
 		S_Base_StopAllSounds( );
+#ifdef USE_NATIVE_X11
+		S_StartMixer();
+#endif
 	} else {
 		return qfalse;
 	}

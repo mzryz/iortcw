@@ -29,6 +29,10 @@ If you have questions concerning this license or the applicable additional terms
 // cl_main.c  -- client main loop
 
 #include "client.h"
+
+#ifdef USE_NATIVE_X11
+void VidMode_Restarting( void );
+#endif
 #include <limits.h>
 
 #include "../sys/sys_local.h"
@@ -1939,6 +1943,10 @@ void CL_Vid_Restart_f( void ) {
 		// shutdown the CGame
 		CL_ShutdownCGame();
 		// shutdown the renderer and clear the renderer interface
+#ifdef USE_NATIVE_X11
+		// another resolution doesn't have to go by way of the desktop's
+		VidMode_Restarting();
+#endif
 		CL_ShutdownRef();
 		// client is no longer pure untill new checksums are sent
 		CL_ResetPureClientAtServer();

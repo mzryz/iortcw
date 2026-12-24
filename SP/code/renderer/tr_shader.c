@@ -114,6 +114,8 @@ void R_RemapShader( const char *shaderName, const char *newShaderName, const cha
 		return;
 	}
 
+	R_WaitForRenderThread();
+
 	// remap all the shaders with the given name
 	// even tho they might have different lightmaps
 	COM_StripExtension( shaderName, strippedName, sizeof( strippedName ) );
@@ -719,6 +721,8 @@ static qboolean ParseStage( shaderStage_t *stage, char **text ) {
 			}
 			stage->bundle[0].videoMapHandle = ri.CIN_PlayCinematic( token, 0, 0, 256, 256, ( CIN_loop | CIN_silent | CIN_shader ) );
 			if ( stage->bundle[0].videoMapHandle != -1 ) {
+				// drawing it runs the video player
+				R_DrawOnMainThread( qtrue );
 				stage->bundle[0].isVideoMap = qtrue;
 				stage->bundle[0].image[0] = tr.scratchImage[stage->bundle[0].videoMapHandle];
 			} else {
@@ -2002,10 +2006,10 @@ static void FixRenderCommandList( int newShader ) {
 	renderCommandList_t *cmdList = &backEndData->commands;
 
 	if ( cmdList ) {
-		const void *curCmd = cmdList->cmds;
+		const void *curCmd = cmdList->u.cmds;
 
 		while ( 1 ) {
-			curCmd = PADP(curCmd, sizeof(void *));
+			curCmd = PADP(curCmd, RENDER_COMMAND_ALIGN);
 
 			switch ( *(const int *)curCmd ) {
 			case RC_SET_COLOR:
@@ -2646,6 +2650,8 @@ shader_t *R_FindShader( const char *name, int lightmapIndex, qboolean mipRawImag
 		}
 	}
 
+	// the shaders are about to be renumbered
+	R_WaitForRenderThread();
 	InitShader( strippedName, lightmapIndex );
 
 	// FIXME: set these "need" values apropriately
@@ -2784,6 +2790,7 @@ qhandle_t RE_RegisterShaderFromImage( const char *name, int lightmapIndex, image
 		}
 	}
 
+	R_WaitForRenderThread();
 	InitShader( name, lightmapIndex );
 
 	// FIXME: set these "need" values apropriately

@@ -1,0 +1,14 @@
+#!/bin/ksh
+# Build on the Octane with MIPSpro
+cd `dirname $0` || exit 1
+umask 022
+unset CFLAGS CXXFLAGS LDFLAGS
+GMAKE=${GMAKE:-/usr/sgug/bin/gmake}
+# The cutscene cameras are C++: use SGI's compiler, or GCC's if it isn't there
+if [ -z "$CXX" ]; then
+	CXX=/usr/bin/CC
+	[ -x $CXX ] || CXX=/usr/sgug/bin/g++
+fi
+echo "Building, this can take several minutes..."
+$GMAKE -k -j2 -f Makefile.irix CC=/usr/bin/c99 CXX=$CXX V=1 all > build.log 2>&1
+if [ $? -eq 0 ]; then echo "BUILD OK"; else echo "BUILD FAILED, see build.log"; exit 1; fi

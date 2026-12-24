@@ -67,6 +67,14 @@ typedef unsigned int glIndex_t;
 #define SHADERNUM_BITS	11
 #define MAX_SHADERS		(1<<SHADERNUM_BITS)
 
+// what the back end needs is double buffered, so that it can draw one frame
+// while the front end prepares the next
+#ifdef USE_NATIVE_X11
+#define	SMP_FRAMES		2
+#else
+#define	SMP_FRAMES		1
+#endif
+
 // a trRefEntity_t has all the information passed in by
 // the client game, as well as some locally derived info
 typedef struct {
@@ -606,7 +614,7 @@ typedef enum {
 	SF_ENTITY,              // beams, rails, lightning, etc that can be determined by entity
 
 	SF_NUM_SURFACE_TYPES,
-	SF_MAX = 0xffffffff         // ensures that sizeof( surfaceType_t ) == sizeof( int )
+	SF_MAX = 0x7fffffff         // ensures that sizeof( surfaceType_t ) == sizeof( int )
 } surfaceType_t;
 
 typedef struct drawSurf_s {
@@ -642,7 +650,7 @@ typedef struct srfGridMesh_s {
 	surfaceType_t surfaceType;
 
 	// dynamic lighting information
-	int dlightBits;
+	int				dlightBits[SMP_FRAMES];
 
 	// culling information
 	vec3_t meshBounds[2];
@@ -671,7 +679,7 @@ typedef struct {
 	cplane_t plane;
 
 	// dynamic lighting information
-	int dlightBits;
+	int			dlightBits[SMP_FRAMES];
 
 	// triangle definitions (no normals at points)
 	int numPoints;
@@ -687,7 +695,7 @@ typedef struct {
 	surfaceType_t surfaceType;
 
 	// dynamic lighting information
-	int dlightBits;
+	int				dlightBits[SMP_FRAMES];
 
 	// culling information (FIXME: use this!)
 	vec3_t bounds[2];
@@ -1001,6 +1009,14 @@ typedef struct {
 	int msec;               // total msec for backend run
 } backEndCounters_t;
 
+// a copy of the fog settings as they were at the end of the frame being drawn
+typedef struct {
+	glfog_t settings[NUM_FOGS];
+	glfogType_t num;
+	int skyboxportal;
+	int drawskyboxportal;
+} backEndFog_t;
+
 // all state modified by the back end is seperated
 // from the front end state
 typedef struct {
@@ -1020,6 +1036,10 @@ typedef struct {
 	qboolean	doneSurfaces;   // done any 3d surfaces already
 #endif
 	trRefEntity_t entity2D;     // currentEntity will point at this when doing 2D rendering
+	int			smpFrame;		// which half of the double buffered data to draw
+	int			frameCount;		// of the frame being drawn
+	backEndFog_t	fog;
+	int			dlightMask;		// 0 if the surface being drawn has no dynamic lights, or ~0
 } backEndState_t;
 
 /*
@@ -1097,6 +1117,7 @@ typedef struct {
 //	qboolean				levelGLFog;
 
 	frontEndCounters_t pc;
+	int						smpFrame;			// toggles between 0 and 1 if r_smp is on
 	int frontEndMsec;                           // not in pc due to clearing issue
 
 	//
@@ -1188,6 +1209,11 @@ extern cvar_t   *r_primitives;          // "0" = based on compiled vertex array 
 
 extern cvar_t   *r_inGameVideo;             // controls whether in game video should be draw
 extern cvar_t   *r_fastsky;             // controls whether sky should be cleared or drawn
+#ifdef USE_NATIVE_X11
+extern cvar_t	*r_smp;			// draw on another processor
+extern cvar_t	*r_skyCull;		// don't send sky triangles that are out of view
+extern cvar_t	*r_clearOrder;	// when to clear depth relative to setting up a 3D view
+#endif
 extern cvar_t   *r_drawSun;             // controls drawing of sun quad
 										// "0" no sun
 										// "1" draw sun
@@ -1774,8 +1800,16 @@ RENDERER BACK END COMMAND QUEUE
 
 #define MAX_RENDER_COMMANDS 0x40000
 
+// drawSurfsCommand_t contains doubles, which need more than pointer alignment
+// on some 32 bit platforms.  The padding is relative to the start of the list,
+// so the union keeps that aligned too.
+#define	RENDER_COMMAND_ALIGN	8
+
 typedef struct {
-	byte cmds[MAX_RENDER_COMMANDS];
+	union {
+		byte	cmds[MAX_RENDER_COMMANDS];
+		double	align;
+	} u;
 	int used;
 } renderCommandList_t;
 
@@ -1899,7 +1933,8 @@ typedef struct {
 extern int max_polys;
 extern int max_polyverts;
 
-extern backEndData_t   *backEndData;    // the second one may not be allocated
+extern	backEndData_t	*backEndData;	// for the frame being prepared
+extern	backEndData_t	*backEndDataFrames[SMP_FRAMES];	// the second one may not be allocated
 
 void *R_GetCommandBuffer( int bytes );
 void RB_ExecuteRenderCommands( const void *data );
@@ -1923,6 +1958,26 @@ void RE_TakeVideoFrame( int width, int height,
 		byte *captureBuffer, byte *encodeBuffer, qboolean motionJpeg );
 
 void R_DrawElements( int numIndexes, const glIndex_t *indexes );
+
+#ifdef USE_NATIVE_X11
+void R_WrapImports( void );
+void R_StartRenderThread( void );
+void R_StopRenderThread( void );
+qboolean R_HaveRenderThread( void );
+void R_WaitForRenderThread( void );
+void R_TakeContext( void );
+void R_DrawOnMainThread( qboolean always );
+qboolean R_DrawInBackground( const void *commands );
+
+qboolean GLimp_ThreadsAllowed( void );
+qboolean GLimp_MakeCurrent( qboolean current );
+void GLimp_CheckFullscreen( void );
+#else
+#define R_WaitForRenderThread()
+#define R_TakeContext()
+#define R_DrawOnMainThread( always )
+#endif
+
 void VectorArrayNormalize( vec4_t *normals, unsigned int count );
 void R_BindAnimatedImage( textureBundle_t *bundle );
 

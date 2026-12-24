@@ -683,7 +683,7 @@ static void RB_FogPass( void ) {
 	fog_t       *fog;
 	int i;
 
-	if ( tr.refdef.rdflags & RDF_SNOOPERVIEW ) { // no fog pass in snooper
+	if ( backEnd.refdef.rdflags & RDF_SNOOPERVIEW ) { // no fog pass in snooper
 		return;
 	}
 
@@ -1119,8 +1119,8 @@ void SetIteratorFog( void ) {
 	}
 
 	if ( backEnd.refdef.rdflags & RDF_DRAWINGSKY ) {
-		if ( glfogsettings[FOG_SKY].registered ) {
-			R_Fog( &glfogsettings[FOG_SKY] );
+		if ( backEnd.fog.settings[FOG_SKY].registered ) {
+			R_Fog( &backEnd.fog.settings[FOG_SKY] );
 		} else {
 			R_FogOff();
 		}
@@ -1128,15 +1128,15 @@ void SetIteratorFog( void ) {
 		return;
 	}
 
-	if ( skyboxportal && backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) {
-		if ( glfogsettings[FOG_PORTALVIEW].registered ) {
-			R_Fog( &glfogsettings[FOG_PORTALVIEW] );
+	if ( backEnd.fog.skyboxportal && backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) {
+		if ( backEnd.fog.settings[FOG_PORTALVIEW].registered ) {
+			R_Fog( &backEnd.fog.settings[FOG_PORTALVIEW] );
 		} else {
 			R_FogOff();
 		}
 	} else {
-		if ( glfogNum > FOG_NONE ) {
-			R_Fog( &glfogsettings[FOG_CURRENT] );
+		if ( backEnd.fog.num > FOG_NONE ) {
+			R_Fog( &backEnd.fog.settings[FOG_CURRENT] );
 		} else {
 			R_FogOff();
 		}
@@ -1201,7 +1201,7 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input ) {
 
 			if ( fadeStart ) {
 				fadeEnd = backEnd.currentEntity->e.fadeEndTime;
-				if ( fadeStart > tr.refdef.time ) {       // has not started to fade yet
+				if ( fadeStart > backEnd.refdef.time ) {       // has not started to fade yet
 					GL_State( pStage->stateBits );
 				} else
 				{
@@ -1209,11 +1209,11 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input ) {
 					unsigned int tempState;
 					float alphaval;
 
-					if ( fadeEnd < tr.refdef.time ) {     // entity faded out completely
+					if ( fadeEnd < backEnd.refdef.time ) {     // entity faded out completely
 						continue;
 					}
 
-					alphaval = (float)( fadeEnd - tr.refdef.time ) / (float)( fadeEnd - fadeStart );
+					alphaval = (float)( fadeEnd - backEnd.refdef.time ) / (float)( fadeEnd - fadeStart );
 
 					tempState = pStage->stateBits;
 					// remove the current blend, and don't write to Z buffer
@@ -1635,7 +1635,7 @@ void RB_EndSurface( void ) {
 		return;
 	}
 
-	if ( skyboxportal ) {
+	if ( backEnd.fog.skyboxportal ) {
 		// world
 		if ( !( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) ) {
 			if ( tess.currentStageIteratorFunc == RB_StageIteratorSky ) {  // don't process these tris at all
@@ -1644,7 +1644,7 @@ void RB_EndSurface( void ) {
 		}
 		// portal sky
 		else {
-			if ( !drawskyboxportal ) {
+			if ( !backEnd.fog.drawskyboxportal ) {
 				if ( !( tess.currentStageIteratorFunc == RB_StageIteratorSky ) ) {  // /only/ process sky tris
 					return;
 				}

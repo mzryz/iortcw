@@ -189,7 +189,12 @@ typedef int intptr_t;
   // abstracting this to make it portable
   int Q_vsnprintf(char *str, size_t size, const char *format, va_list ap);
 #else
+#ifdef __sgi
+  // IRIX keeps stdint.h for C99
+  #include <inttypes.h>
+#else
   #include <stdint.h>
+#endif
 
   #define Q_vsnprintf vsnprintf
 #endif

@@ -171,7 +171,6 @@ unsigned long sys_timeBase = 0;
      0x7fffffff ms - ~24 days
    although timeval:tv_usec is an int, I'm not sure wether it is actually used as an unsigned int
      (which would affect the wrap period) */
-int curtime;
 int Sys_Milliseconds (void)
 {
 	struct timeval tp;
@@ -184,9 +183,8 @@ int Sys_Milliseconds (void)
 		return tp.tv_usec/1000;
 	}
 
-	curtime = (tp.tv_sec - sys_timeBase)*1000 + tp.tv_usec/1000;
-
-	return curtime;
+	// not kept in a global, as the render thread asks for the time too
+	return (tp.tv_sec - sys_timeBase)*1000 + tp.tv_usec/1000;
 }
 
 /*
@@ -893,6 +891,81 @@ void Sys_SetFloatEnv(void)
 	fesetround(FE_TONEAREST);
 }
 
+#ifdef __sgi
+#include <signal.h>
+#include <ucontext.h>
+
+#ifndef CTX_EPC
+#define CTX_SP	29
+#define CTX_RA	31
+#define CTX_EPC	35
+#endif
+
+/*
+==============
+Sys_CrashReporter
+
+Prints where a crash happened, plus everything on the stack that looks like a
+return address, then carries on with the normal handler.  Look the addresses up
+with nm or a disassembler.
+==============
+*/
+extern int	_ftext[], _etext[];
+
+static void Sys_CrashReporter( int sig, siginfo_t *info, void *context )
+{
+	static int	reported;
+	ucontext_t	*uc = (ucontext_t *)context;
+
+	if( !reported && uc )
+	{
+		unsigned int	pc = (unsigned int)uc->uc_mcontext.gregs[CTX_EPC];
+		unsigned int	ra = (unsigned int)uc->uc_mcontext.gregs[CTX_RA];
+		unsigned int	sp = (unsigned int)uc->uc_mcontext.gregs[CTX_SP];
+		unsigned int	*stack = (unsigned int *)( sp & ~7 );
+		int				i, found;
+
+		reported = 1;
+		fprintf( stderr, "CRASH signal %d code %d address %p\n", sig,
+			info ? info->si_code : 0, info ? (void *)info->si_addr : NULL );
+		fprintf( stderr, "CRASH pc %08x ra %08x sp %08x text %p-%p\n", pc, ra, sp,
+			(void *)_ftext, (void *)_etext );
+		for( i = 0; i < 32; i++ )
+		{
+			fprintf( stderr, "CRASH r%d %08x\n", i, (unsigned int)uc->uc_mcontext.gregs[i] );
+		}
+		for( i = 0, found = 0; i < 2048 && found < 40; i++ )
+		{
+			if( stack[i] >= (unsigned int)_ftext && stack[i] < (unsigned int)_etext && !( stack[i] & 3 ) )
+			{
+				fprintf( stderr, "CRASH stack+%d %08x\n", i * 4, stack[i] );
+				found++;
+			}
+		}
+		fflush( stderr );
+	}
+
+	Sys_SigHandler( sig );
+}
+
+/*
+==============
+Sys_InstallCrashReporter
+==============
+*/
+static void Sys_InstallCrashReporter( void )
+{
+	struct sigaction	sa;
+
+	memset( &sa, 0, sizeof( sa ) );
+	sa.sa_sigaction = Sys_CrashReporter;
+	sa.sa_flags = SA_SIGINFO;
+	sigemptyset( &sa.sa_mask );
+	sigaction( SIGBUS, &sa, NULL );
+	sigaction( SIGSEGV, &sa, NULL );
+}
+#endif
+
 /*
 ==============
 Sys_PlatformInit
@@ -909,6 +982,9 @@ void Sys_PlatformInit( void )
 	signal( SIGTRAP, Sys_SigHandler );
 	signal( SIGABRT, Sys_SigHandler );
 	signal( SIGBUS, Sys_SigHandler );
+#ifdef __sgi
+	Sys_InstallCrashReporter();
+#endif
 
 	Sys_SetFloatEnv();
 

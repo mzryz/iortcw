@@ -163,10 +163,10 @@ void R_FogOn( void ) {
 //	}
 
 	if ( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) { // don't force world fog on portal sky
-		if ( !( glfogsettings[FOG_PORTALVIEW].registered ) ) {
+		if ( !( backEnd.fog.settings[FOG_PORTALVIEW].registered ) ) {
 			return;
 		}
-	} else if ( !glfogNum )     {
+	} else if ( !backEnd.fog.num )     {
 		return;
 	}
 
@@ -691,7 +691,7 @@ void R_SetFrameFog( void ) {
 		if ( glfogsettings[FOG_CURRENT].end < tr.viewParms.zFar ) {
 			tr.viewParms.zFar = glfogsettings[FOG_CURRENT].end;
 		}
-		if ( backEnd.refdef.rdflags & RDF_SNOOPERVIEW ) {
+		if ( tr.refdef.rdflags & RDF_SNOOPERVIEW ) {
 			tr.viewParms.zFar += 1000;  // zfar out slightly further for snooper.  this works fine with our maps, but could be 'funky' with later maps
 
 		}
@@ -1203,6 +1203,9 @@ static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128
 
 // GR - decompose with tessellation flag
 	R_DecomposeSort( drawSurf->sort, &entityNum, &shader, &fogNum, &dlighted, &atiTess );
+
+	// this borrows the back end's buffers
+	R_WaitForRenderThread();
 	RB_BeginSurface( shader, fogNum );
 	rb_surfaceTable[ *drawSurf->surface ]( drawSurf->surface );
 
@@ -1711,13 +1714,15 @@ void R_DebugGraphics( void ) {
 		return;
 	}
 
-	R_FogOff(); // moved this in here to keep from /always/ doing the fog state change
-
 	R_IssuePendingRenderCommands();
+
+	R_FogOff(); // moved this in here to keep from /always/ doing the fog state change
 
 	GL_Bind( tr.whiteImage );
 	GL_Cull( CT_FRONT_SIDED );
 	ri.CM_DrawDebugSurface( R_DebugPolygon );
+
+	R_FogOn();
 }
 
 
@@ -1765,8 +1770,6 @@ void R_RenderView( viewParms_t *parms ) {
 	R_SortDrawSurfs( tr.refdef.drawSurfs + firstDrawSurf, numDrawSurfs - firstDrawSurf );
 
 	// draw main system development information (surface outlines, etc)
-	R_FogOff();
 	R_DebugGraphics();
-	R_FogOn();
 
 }

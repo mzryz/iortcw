@@ -315,11 +315,11 @@ static void MakeSkyVec( float s, float t, int axis, float outSt[2], vec3_t outXY
 	int j, k;
 	float boxSize;
 
-//	if(glfogNum > FOG_NONE && glfogsettings[FOG_CURRENT].mode == GL_EXP) {
-	if ( glfogsettings[FOG_SKY].registered ) {     // (SA) trying this...
+//	if(backEnd.fog.num > FOG_NONE && backEnd.fog.settings[FOG_CURRENT].mode == GL_EXP) {
+	if ( backEnd.fog.settings[FOG_SKY].registered ) {     // (SA) trying this...
 ///		boxSize = backEnd.viewParms.zFar / 1.75;		// div sqrt(3)
-//		boxSize = glfogsettings[FOG_CURRENT].end / 1.75;
-		boxSize = glfogsettings[FOG_SKY].end;       // (SA) trying this...
+//		boxSize = backEnd.fog.settings[FOG_CURRENT].end / 1.75;
+		boxSize = backEnd.fog.settings[FOG_SKY].end;       // (SA) trying this...
 	} else {
 		boxSize = backEnd.viewParms.zFar / 1.75;        // div sqrt(3)
 
@@ -372,6 +372,44 @@ static int sky_texorder[6] = {0,2,1,3,4,5};
 static vec3_t s_skyPoints[SKY_SUBDIVISIONS + 1][SKY_SUBDIVISIONS + 1];
 static float s_skyTexCoords[SKY_SUBDIVISIONS + 1][SKY_SUBDIVISIONS + 1][2];
 
+#ifdef USE_NATIVE_X11
+/*
+Only what can be seen, see R_CullSkyTriangles
+*/
+static void DrawVisibleSkySide( const int mins[2], const int maxs[2] ) {
+	static const int corner[4][2] = { {0,0}, {1,0}, {1,1}, {0,1} };
+	int s, t, i, j;
+
+	qglBegin( GL_QUADS );
+	for ( t = mins[1] + HALF_SKY_SUBDIVISIONS; t < maxs[1] + HALF_SKY_SUBDIVISIONS; t++ )
+	{
+		for ( s = mins[0] + HALF_SKY_SUBDIVISIONS; s < maxs[0] + HALF_SKY_SUBDIVISIONS; s++ )
+		{
+			int outside = 15;
+
+			for ( i = 0; i < 4; i++ ) {
+				// the points are relative to the eye
+				const float *p = s_skyPoints[t + corner[i][0]][s + corner[i][1]];
+
+				for ( j = 0; j < 4; j++ ) {
+					if ( DotProduct( p, backEnd.viewParms.frustum[j].normal ) >= 0 ) {
+						outside &= ~( 1 << j );
+					}
+				}
+			}
+			if ( outside ) {
+				continue;
+			}
+			for ( i = 0; i < 4; i++ ) {
+				qglTexCoord2fv( s_skyTexCoords[t + corner[i][0]][s + corner[i][1]] );
+				qglVertex3fv( s_skyPoints[t + corner[i][0]][s + corner[i][1]] );
+			}
+		}
+	}
+	qglEnd();
+}
+#endif
+
 static void DrawSkySide( struct image_s *image, const int mins[2], const int maxs[2] ) {
 	int s, t;
 
@@ -388,6 +426,13 @@ static void DrawSkySide( struct image_s *image, const int mins[2], const int max
 		qglDisableClientState(GL_COLOR_ARRAY);
 	if (!text)
 		qglEnableClientState( GL_TEXTURE_COORD_ARRAY );
+#endif
+
+#ifdef USE_NATIVE_X11
+	if ( r_skyCull->integer ) {
+		DrawVisibleSkySide( mins, maxs );
+		return;
+	}
 #endif
 
 	for ( t = mins[1] + HALF_SKY_SUBDIVISIONS; t < maxs[1] + HALF_SKY_SUBDIVISIONS; t++ )
@@ -456,6 +501,14 @@ static void DrawSkySideInner( struct image_s *image, const int mins[2], const in
 	qglBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 	qglEnable( GL_BLEND );
 	GL_TexEnv( GL_MODULATE );
+
+#ifdef USE_NATIVE_X11
+	if ( r_skyCull->integer ) {
+		DrawVisibleSkySide( mins, maxs );
+		qglDisable( GL_BLEND );
+		return;
+	}
+#endif
 
 	for ( t = mins[1] + HALF_SKY_SUBDIVISIONS; t < maxs[1] + HALF_SKY_SUBDIVISIONS; t++ )
 	{
@@ -829,6 +882,47 @@ static void FillCloudBox( const shader_t *shader, int stage ) {
 	}
 }
 
+#ifdef USE_NATIVE_X11
+/*
+================
+R_CullSkyTriangles
+
+The sky surrounds the viewer, so some of its triangles reach from in front of
+the eye to behind it, and project to enormous coordinates.  They can't be seen,
+but VPro doesn't clip all of them properly.  Drop everything that is out of view.
+================
+*/
+static void R_CullSkyTriangles( void ) {
+	static byte	outside[SHADER_MAX_VERTEXES];
+	int			i, j, numIndexes;
+
+	for ( i = 0; i < tess.numVertexes; i++ ) {
+		outside[i] = 0;
+		for ( j = 0; j < 4; j++ ) {
+			const cplane_t *plane = &backEnd.viewParms.frustum[j];
+
+			if ( DotProduct( tess.xyz[i], plane->normal ) - plane->dist < 0 ) {
+				outside[i] |= 1 << j;
+			}
+		}
+	}
+
+	numIndexes = 0;
+	for ( i = 0; i + 2 < tess.numIndexes; i += 3 ) {
+		glIndex_t a = tess.indexes[i], b = tess.indexes[i+1], c = tess.indexes[i+2];
+
+		// all three corners are beyond the same side of the view
+		if ( outside[a] & outside[b] & outside[c] ) {
+			continue;
+		}
+		tess.indexes[numIndexes++] = a;
+		tess.indexes[numIndexes++] = b;
+		tess.indexes[numIndexes++] = c;
+	}
+	tess.numIndexes = numIndexes;
+}
+#endif
+
 /*
 ** R_BuildCloudData
 */
@@ -1016,7 +1110,7 @@ void RB_StageIteratorSky( void ) {
 	}
 
 	// when portal sky exists, only render skybox for the portal sky scene
-	if ( skyboxportal && !( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) ) {
+	if ( backEnd.fog.skyboxportal && !( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) ) {
 		return;
 	}
 
@@ -1025,8 +1119,8 @@ void RB_StageIteratorSky( void ) {
 		if ( !backEnd.viewParms.glFog.drawsky ) {
 			return;
 		}
-	} else if ( glfogNum > FOG_NONE )      {
-		if ( !glfogsettings[FOG_CURRENT].drawsky ) {
+	} else if ( backEnd.fog.num > FOG_NONE )      {
+		if ( !backEnd.fog.settings[FOG_CURRENT].drawsky ) {
 			return;
 		}
 	}
@@ -1066,6 +1160,12 @@ void RB_StageIteratorSky( void ) {
 	// generate the vertexes for all the clouds, which will be drawn
 	// by the generic shader routine
 	R_BuildCloudData( &tess );
+
+#ifdef USE_NATIVE_X11
+	if ( r_skyCull->integer ) {
+		R_CullSkyTriangles();
+	}
+#endif
 
 	RB_StageIteratorGeneric();
 

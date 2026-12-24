@@ -1150,7 +1150,7 @@ int R_StitchPatches( int grid1num, int grid2num ) {
 						row = grid2->height - 1;
 					} else { row = 0;}
 					grid2 = R_GridInsertColumn( grid2, l + 1, row,
-												grid1->verts[k - 1 + offset1].xyz, grid1->widthLodError[k + 1] );
+												grid1->verts[k - 1 + offset1].xyz, grid1->widthLodError[k - 1] );
 					grid2->lodStitched = qfalse;
 					s_worldData.surfaces[grid2num].data = (void *) grid2;
 					return qtrue;
@@ -1206,7 +1206,7 @@ int R_StitchPatches( int grid1num, int grid2num ) {
 						column = grid2->width - 1;
 					} else { column = 0;}
 					grid2 = R_GridInsertRow( grid2, l + 1, column,
-											 grid1->verts[k - 1 + offset1].xyz, grid1->widthLodError[k + 1] );
+											 grid1->verts[k - 1 + offset1].xyz, grid1->widthLodError[k - 1] );
 					if ( !grid2 ) {
 						break;
 					}
@@ -1276,7 +1276,7 @@ int R_StitchPatches( int grid1num, int grid2num ) {
 						row = grid2->height - 1;
 					} else { row = 0;}
 					grid2 = R_GridInsertColumn( grid2, l + 1, row,
-												grid1->verts[grid1->width * ( k - 1 ) + offset1].xyz, grid1->heightLodError[k + 1] );
+												grid1->verts[grid1->width * ( k - 1 ) + offset1].xyz, grid1->heightLodError[k - 1] );
 					grid2->lodStitched = qfalse;
 					s_worldData.surfaces[grid2num].data = (void *) grid2;
 					return qtrue;
@@ -1332,7 +1332,7 @@ int R_StitchPatches( int grid1num, int grid2num ) {
 						column = grid2->width - 1;
 					} else { column = 0;}
 					grid2 = R_GridInsertRow( grid2, l + 1, column,
-											 grid1->verts[grid1->width * ( k - 1 ) + offset1].xyz, grid1->heightLodError[k + 1] );
+											 grid1->verts[grid1->width * ( k - 1 ) + offset1].xyz, grid1->heightLodError[k - 1] );
 					grid2->lodStitched = qfalse;
 					s_worldData.surfaces[grid2num].data = (void *) grid2;
 					return qtrue;
@@ -2159,6 +2159,8 @@ void RE_LoadWorldMap( const char *name ) {
 	byte        *startMarker;
 
 	skyboxportal = 0;
+
+	R_WaitForRenderThread();
 
 	if ( tr.worldMapLoaded ) {
 		ri.Error( ERR_DROP, "ERROR: attempted to redundantly load world map" );

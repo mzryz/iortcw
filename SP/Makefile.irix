@@ -1,0 +1,200 @@
+# Native IRIX build of the single player game.  Needs GNU make.
+#
+#   gmake -f Makefile.irix                  MIPSpro (c99 and CC), tuned for R12000
+#   gmake -f Makefile.irix CC=gcc CXX=g++   GCC
+#   gmake -f Makefile.irix DEBUG=1          unoptimised, with symbols
+#   gmake -f Makefile.irix V=1              show full commands
+#
+# Video, input and sound go straight to GLX, X11 and the Audio Library, so SDL
+# isn't needed.  Off IRIX this builds the same X11 code without sound, which is
+# useful for testing.
+
+OS   := $(shell uname -s | sed 's/IRIX64/IRIX/')
+B    ?= build/$(OS)$(if $(DEBUG),-debug)
+V    ?= 0
+Q    := $(if $(filter 1,$(V)),,@)
+
+ZLIB   := code/zlib-1.2.11
+JPEG   := code/jpeg-8c
+OGG    := code/libogg-1.3.3
+VORBIS := code/libvorbis-1.3.6
+
+#############################################################################
+# COMPILER
+#############################################################################
+
+ifeq ($(OS),IRIX)
+  ARCH := mips
+  ifeq ($(origin CC),default)
+    CC := c99
+  endif
+  ifeq ($(origin CXX),default)
+    CXX := CC
+  endif
+  CPU ?= r12000
+
+  # flags for each compiler, as the camera code may need a different one
+  GCC_FLAGS := -mabi=n32 -march=$(CPU) $(if $(DEBUG),-g,-O2) -fno-strict-aliasing -fsigned-char -Wall
+  # alias=any: the engine type-puns through pointers all over the place
+  # signed: the engine assumes that plain char is, but here it isn't
+  PRO_FLAGS := -n32 -mips4 -$(CPU) $(if $(DEBUG),-g,-O2 -OPT:alias=any) -signed -woff 1185
+  ifneq (,$(findstring gcc,$(CC)))
+    ARCHFLAGS := $(GCC_FLAGS)
+    DEPFLAGS   = -MMD -MP
+  else
+    ARCHFLAGS := $(PRO_FLAGS)
+    # libjpeg's jconfig.h uses the GCC spelling unconditionally
+    PLATDEFS  := -D__inline__=__inline
+  endif
+  # libvorbis only includes <alloca.h> when told that it exists
+  PLATDEFS   += -DHAVE_ALLOCA_H
+  ifneq (,$(findstring g++,$(CXX)))
+    CXXARCH   := $(GCC_FLAGS)
+    LDFLAGS   += -mabi=n32 -mips4
+  else
+    CXXARCH   := $(PRO_FLAGS)
+    LDFLAGS   += -n32 -mips4 -$(CPU)
+  endif
+  SOLDFLAGS  := $(if $(findstring gcc,$(CC)),-mabi=n32 -mips4,-n32 -mips4 -$(CPU))
+  PLATLIBS   := -laudio -lgen
+  XLIBS      := -lXsgivc -lXext -lX11
+else
+  ARCH       := $(shell uname -m | sed -e 's/i.86/i386/')
+  ifdef M32
+    ARCH     := i386
+    ARCHFLAGS := -m32
+    B        := $(B)-32
+  endif
+  CC         ?= cc
+  LDFLAGS    += $(ARCHFLAGS) $(SANITIZE)
+  SOLDFLAGS  := $(ARCHFLAGS) $(SANITIZE)
+  ARCHFLAGS  += $(if $(DEBUG),-g,-O2) -fno-strict-aliasing -Wall $(SANITIZE)
+  CXXARCH    := $(ARCHFLAGS)
+  DEPFLAGS    = -MMD -MP
+  PLATDEFS   := -DARCH_STRING=\"$(ARCH)\"
+  PLATLIBS   := -ldl
+  XLIBS      := -lX11
+endif
+
+# The interpreter is only a fallback, as the game itself is native code
+DEFS := -DUSE_NATIVE_X11 -DNO_VM_COMPILED -DNO_GZIP -DUSE_INTERNAL_JPEG \
+  -DUSE_CODEC_VORBIS -DPRODUCT_VERSION=\"1.51d-SP\" $(PLATDEFS) $(EXTRA_DEFS)
+ifndef DEBUG
+  DEFS += -DNDEBUG
+endif
+INCS := -I$(ZLIB) -I$(JPEG) -I$(OGG)/include -I$(VORBIS)/include -I$(VORBIS)/lib
+
+CFLAGS   += $(ARCHFLAGS)
+CXXFLAGS += $(CXXARCH)
+
+#############################################################################
+# SOURCES
+#############################################################################
+
+COMMON := \
+  $(addprefix code/qcommon/, cm_load.c cm_patch.c cm_polylib.c cm_test.c \
+    cm_trace.c cmd.c common.c cvar.c files.c md4.c md5.c msg.c net_chan.c \
+    net_ip.c huffman.c puff.c q_math.c q_shared.c vm.c vm_interpreted.c) \
+  $(wildcard code/server/*.c) \
+  $(addprefix code/sys/, con_log.c con_tty.c sys_main.c sys_unix.c) \
+  $(wildcard $(ZLIB)/*.c)
+
+BOTLIB := $(wildcard code/botlib/*.c)
+
+CLIENT := \
+  $(addprefix code/client/, cl_cgame.c cl_cin.c cl_console.c cl_input.c \
+    cl_keys.c cl_main.c cl_net_chan.c cl_parse.c cl_scrn.c cl_ui.c cl_avi.c \
+    snd_altivec.c snd_adpcm.c snd_dma.c snd_mem.c snd_mix.c snd_wavelet.c \
+    snd_main.c snd_codec.c snd_codec_wav.c snd_codec_ogg.c \
+    snd_openal.c) \
+  $(addprefix code/irix/, x11_glimp.c x11_vidmode.c x11_input.c irix_snd.c profile.c worker.c) \
+  $(filter-out %/tr_subs.c %/tr_altivec.c %/tr_bloom.c, $(wildcard code/renderer/*.c)) \
+  $(wildcard $(JPEG)/j*.c) \
+  $(OGG)/src/bitwise.c $(OGG)/src/framing.c \
+  $(filter-out %/barkmel.c %/tone.c %/psytune.c, $(wildcard $(VORBIS)/lib/*.c))
+
+ifeq ($(OS),IRIX)
+  COMMON += code/irix/irix_compat.c
+endif
+
+# Cutscene cameras
+SPLINES := $(addprefix code/splines/, math_angles.cpp math_matrix.cpp \
+  math_quaternion.cpp math_vector.cpp q_parse.cpp splines.cpp util_str.cpp)
+
+# Native code the engine expects on the usual test machines
+ifneq (,$(filter x86_64 i386,$(ARCH)))
+  COMMON += code/asm/ftola.c code/asm/snapvector.c
+endif
+
+# The game itself, as native code.  bg_lib.c is only for the bytecode version.
+SHARED := code/qcommon/q_math.c code/qcommon/q_shared.c
+CGAME  := $(wildcard code/cgame/*.c) \
+  $(addprefix code/game/, bg_animation.c bg_misc.c bg_pmove.c bg_slidemove.c) \
+  code/ui/ui_shared.c $(SHARED)
+QAGAME := $(filter-out code/game/bg_lib.c, $(wildcard code/game/*.c)) $(SHARED)
+UI     := $(wildcard code/ui/*.c) code/game/bg_misc.c $(SHARED)
+
+OBJS := $(patsubst %.c, $(B)/client/%.o, $(COMMON) $(BOTLIB) $(CLIENT)) \
+  $(patsubst %.cpp, $(B)/client/%.o, $(SPLINES))
+
+#############################################################################
+# RULES
+#############################################################################
+
+.PHONY: all client modules clean
+
+all: client modules
+client: $(B)/iowolfsp
+
+# The C++ compiler links, so that the cameras get set up when the game starts
+$(B)/iowolfsp: $(OBJS)
+	@echo "LD $@"
+	$(Q)$(CXX) $(LDFLAGS) -o $@ $(OBJS) -lGL $(XLIBS) $(PLATLIBS) -lpthread -lm
+
+# Depending on this file means that changed flags take effect
+$(B)/client/code/botlib/%.o: code/botlib/%.c Makefile.irix
+	@mkdir -p $(@D)
+	@echo "CC $<"
+	$(Q)$(CC) $(CFLAGS) $(DEPFLAGS) $(DEFS) -DBOTLIB $(INCS) -c -o $@ $<
+
+$(B)/client/%.o: %.c Makefile.irix
+	@mkdir -p $(@D)
+	@echo "CC $<"
+	$(Q)$(CC) $(CFLAGS) $(DEPFLAGS) $(DEFS) $(INCS) -c -o $@ $<
+
+$(B)/client/%.o: %.cpp Makefile.irix
+	@mkdir -p $(@D)
+	@echo "CXX $<"
+	$(Q)$(CXX) $(CXXFLAGS) $(DEFS) -c -o $@ $<
+
+# The modules share function names with the engine, so only export the two entry
+# points, or they would end up calling the engine's versions
+ifeq ($(OS),IRIX)
+  SOFLAGS := -shared -Wl,-exported_symbol,vmMain -Wl,-exported_symbol,dllEntry
+else
+  PIC     := -fPIC -fvisibility=hidden
+  SOFLAGS := -shared
+endif
+
+modules: $(patsubst %, $(B)/main/%.sp.$(ARCH).so, cgame qagame ui)
+
+define MODULE
+$(B)/main/$(1).sp.$(ARCH).so: $(patsubst %.c, $(B)/$(1)/%.o, $(2))
+	@mkdir -p $$(@D)
+	@echo "LD $$@"
+	$$(Q)$$(CC) $$(SOLDFLAGS) $$(SOFLAGS) -o $$@ $$^ -lm
+
+$(B)/$(1)/%.o: %.c Makefile.irix
+	@mkdir -p $$(@D)
+	@echo "$(1) $$<"
+	$$(Q)$$(CC) $$(CFLAGS) $$(PIC) $$(DEPFLAGS) $$(DEFS) $(3) -c -o $$@ $$<
+endef
+
+$(eval $(call MODULE,cgame,$(CGAME),-DCGAMEDLL -DCGAME))
+$(eval $(call MODULE,qagame,$(QAGAME),-DGAMEDLL -DQAGAME))
+$(eval $(call MODULE,ui,$(UI),-DUI))
+
+clean:
+	rm -rf $(B)
+
+-include $(shell [ -d $(B) ] && find $(B) -name '*.d' 2>/dev/null)

@@ -150,7 +150,7 @@ int R_SumOfUsedImages( void ) {
 
 	total = 0;
 	for ( i = 0; i < tr.numImages; i++ ) {
-		if ( tr.images[i]->frameUsed == tr.frameCount ) {
+		if ( tr.images[i]->frameUsed == backEnd.frameCount ) {
 			total += tr.images[i]->uploadWidth * tr.images[i]->uploadHeight;
 		}
 	}
@@ -1190,6 +1190,7 @@ image_t *R_CreateImageExt( const char *name, byte *pic, int width, int height, i
 
 	// Ridah
 	image = tr.images[tr.numImages] = ri.Hunk_Alloc( sizeof( image_t ), h_low );
+	R_TakeContext();
 	qglGenTextures( 1, &image->texnum );
 	tr.numImages++;
 

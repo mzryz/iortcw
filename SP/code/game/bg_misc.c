@@ -84,7 +84,7 @@ extern vmCvar_t g_gametype;
 //
 //
 
-ammotable_t ammoTable[] = {
+ammotable_t ammoTable[WP_NUM_WEAPONS] = {
 	//	MAX				USES	MAX		RELOAD	FIRE			NEXT	HEAT,	COOL,	MOD,	...
 	//	AMMO			AMT.	CLIP	TIME	DELAY			SHOT
 	{   0,              0,      0,      0,      50,             0,      0,      0,      0                       },  //	WP_NONE					// 0
@@ -138,7 +138,7 @@ ammotable_t ammoTable[] = {
 
 
 //----(SA)	moved in here so both games can get to it
-int weapAlts[] = {
+int weapAlts[WP_NUM_WEAPONS] = {
 	WP_NONE,            // 0 WP_NONE
 	WP_NONE,            // 1 WP_KNIFE
 	WP_SILENCER,        // 2 WP_LUGER

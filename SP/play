@@ -1,0 +1,33 @@
+#!/bin/ksh
+# Play on the Octane's own screen.  Settings live in home/main/wolfconfig.cfg.
+# Anything after ./play is passed on, for example: ./play +spdevmap forest
+cd `dirname $0` || exit 1
+umask 022
+HERE=`pwd`
+BIN=${BIN:-$HERE/build/IRIX/iowolfsp}
+MODULES=${MODULES:-$HERE/build/IRIX/main}
+# the folder that has "main" in it, with pak0.pk3 and sp_pak*.pk3
+RTCW=${RTCW:-$HERE/../../rtcw}
+DISPLAY=${SCREEN:-:0}
+export DISPLAY
+
+if [ ! -f $RTCW/main/pak0.pk3 ]; then
+	echo "No $RTCW/main/pak0.pk3.  Put your Wolfenstein files there, or set RTCW to where they are."
+	exit 1
+fi
+mkdir -p $HERE/home/main
+cp $MODULES/*.so $HERE/home/main/ && chmod 755 $HERE/home/main/*.so || exit 1
+
+# The first time, turn on drawing and sound mixing on the second processor.
+# After that they are saved with the other settings.
+if [ ! -f $HERE/home/main/wolfconfig.cfg ]; then
+	FIRST="+set r_smp 1 +set s_mixThread 1 +set r_mode 3 +set r_fullscreen 0"
+fi
+
+# keep what the last few runs said
+mv play-2.log play-3.log 2>/dev/null
+mv play-1.log play-2.log 2>/dev/null
+mv play.log play-1.log 2>/dev/null
+
+exec $BIN +set fs_basepath $RTCW +set fs_homepath $HERE/home \
+	+set sv_pure 0 +set vm_cgame 0 +set vm_game 0 +set vm_ui 0 $FIRST "$@" > play.log 2>&1

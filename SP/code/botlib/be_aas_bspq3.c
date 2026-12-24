@@ -414,6 +414,7 @@ void AAS_ParseBSPEntities( void ) {
 			if ( !strcmp( token.string, "}" ) ) {
 				break;
 			}
+			bufsize = PAD( bufsize, sizeof( void * ) );	// not every processor can read unaligned pointers
 			bufsize += sizeof( bsp_epair_t );
 			if ( token.type != TT_STRING ) {
 				ScriptError( script, "invalid %s", token.string );
@@ -462,6 +463,7 @@ void AAS_ParseBSPEntities( void ) {
 			if ( !strcmp( token.string, "}" ) ) {
 				break;
 			}
+			buftrav = buffer + PAD( buftrav - buffer, sizeof( void * ) );
 			epair = (bsp_epair_t *) buftrav; buftrav += sizeof( bsp_epair_t );
 			epair->next = ent->epairs;
 			ent->epairs = epair;

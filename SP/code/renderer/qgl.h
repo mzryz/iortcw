@@ -44,6 +44,9 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef APIENTRYP
 #define APIENTRYP APIENTRY *
 #endif
+#elif defined( USE_NATIVE_X11 )
+#	include <GL/gl.h>
+#	include "../irix/qgl_compat.h"
 #else
 #ifdef USE_LOCAL_HEADERS
 #	include "SDL_opengl.h"
@@ -218,7 +221,6 @@ extern void (APIENTRYP qglPNTrianglesfATI)(GLenum pname, GLfloat param);
 	GLE(void, Color4ub, GLubyte red, GLubyte green, GLubyte blue, GLubyte alpha) /*Added*/ \
 	GLE(void, Fogf, GLenum pname, GLfloat param) /*Added*/ \
 	GLE(void, Fogfv, GLenum pname, const GLfloat *params) /*Added*/ \
-	GLE(void, MultiTexCoord4f, GLenum target, GLfloat s, GLfloat t, GLfloat r, GLfloat q) /*Added*/ \
 	GLE(void, NormalPointer, GLenum type, GLsizei stride, const GLvoid *ptr) /*Added*/ \
 
 // OpenGL 1.0/1.1 and 3.2 core profile but not OpenGL ES 1.x

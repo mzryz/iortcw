@@ -47,7 +47,11 @@ int demo_protocols[] =
 
 #define MIN_DEDICATED_COMHUNKMEGS 1
 #define MIN_COMHUNKMEGS		128
+#ifdef USE_NATIVE_X11
+#define DEF_COMHUNKMEGS 	128		// the largest levels use about 60
+#else
 #define DEF_COMHUNKMEGS 	256
+#endif
 #define DEF_COMZONEMEGS		32
 #define DEF_COMHUNKMEGS_S	XSTRING(DEF_COMHUNKMEGS)
 #define DEF_COMZONEMEGS_S	XSTRING(DEF_COMZONEMEGS)

@@ -236,6 +236,14 @@ extern cvar_t *s_musicVolume;
 extern cvar_t *s_muted;
 extern cvar_t *s_doppler;
 
+#ifdef USE_NATIVE_X11
+// mixing on another processor, see snd_mix.c
+void		S_StartMixer( void );
+void		S_StopMixer( void );
+void		S_FinishMixing( void );
+void		S_MixInBackground( int endtime );
+#endif
+
 extern cvar_t *s_testsound;
 
 qboolean S_LoadSound( sfx_t *sfx );

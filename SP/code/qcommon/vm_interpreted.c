@@ -315,6 +315,22 @@ locals from sp
 
 #define	DEBUGSTR va("%s%i", VM_Indent(vm), opStackOfs)
 
+/*
+The op stack holds floats as raw bits.  Convert through a union: with pointer
+casts, MIPSpro's optimiser reads back the value from before the float store.
+*/
+static ID_INLINE float VM_IntAsFloat( int i ) {
+	floatint_t fi;
+	fi.i = i;
+	return fi.f;
+}
+
+static ID_INLINE int VM_FloatAsInt( float f ) {
+	floatint_t fi;
+	fi.f = f;
+	return fi.i;
+}
+
 int	VM_CallInterpreted( vm_t *vm, int *args ) {
 	byte		stack[OPSTACK_SIZE + 15];
 	int		*opStack;
@@ -716,7 +732,7 @@ nextInstruction2:
 		case OP_EQF:
 			opStackOfs -= 2;
 			
-			if(((float *) opStack)[(uint8_t) (opStackOfs + 1)] == ((float *) opStack)[(uint8_t) (opStackOfs + 2)])
+			if ( VM_IntAsFloat( r1 ) == VM_IntAsFloat( r0 ) )
 			{
 				programCounter = r2;	//vm->instructionPointers[r2];
 				goto nextInstruction;
@@ -728,7 +744,7 @@ nextInstruction2:
 		case OP_NEF:
 			opStackOfs -= 2;
 
-			if(((float *) opStack)[(uint8_t) (opStackOfs + 1)] != ((float *) opStack)[(uint8_t) (opStackOfs + 2)])
+			if ( VM_IntAsFloat( r1 ) != VM_IntAsFloat( r0 ) )
 			{
 				programCounter = r2;	//vm->instructionPointers[r2];
 				goto nextInstruction;
@@ -740,7 +756,7 @@ nextInstruction2:
 		case OP_LTF:
 			opStackOfs -= 2;
 
-			if(((float *) opStack)[(uint8_t) (opStackOfs + 1)] < ((float *) opStack)[(uint8_t) (opStackOfs + 2)])
+			if ( VM_IntAsFloat( r1 ) < VM_IntAsFloat( r0 ) )
 			{
 				programCounter = r2;	//vm->instructionPointers[r2];
 				goto nextInstruction;
@@ -752,7 +768,7 @@ nextInstruction2:
 		case OP_LEF:
 			opStackOfs -= 2;
 
-			if(((float *) opStack)[(uint8_t) ((uint8_t) (opStackOfs + 1))] <= ((float *) opStack)[(uint8_t) ((uint8_t) (opStackOfs + 2))])
+			if ( VM_IntAsFloat( r1 ) <= VM_IntAsFloat( r0 ) )
 			{
 				programCounter = r2;	//vm->instructionPointers[r2];
 				goto nextInstruction;
@@ -764,7 +780,7 @@ nextInstruction2:
 		case OP_GTF:
 			opStackOfs -= 2;
 
-			if(((float *) opStack)[(uint8_t) (opStackOfs + 1)] > ((float *) opStack)[(uint8_t) (opStackOfs + 2)])
+			if ( VM_IntAsFloat( r1 ) > VM_IntAsFloat( r0 ) )
 			{
 				programCounter = r2;	//vm->instructionPointers[r2];
 				goto nextInstruction;
@@ -776,7 +792,7 @@ nextInstruction2:
 		case OP_GEF:
 			opStackOfs -= 2;
 
-			if(((float *) opStack)[(uint8_t) (opStackOfs + 1)] >= ((float *) opStack)[(uint8_t) (opStackOfs + 2)])
+			if ( VM_IntAsFloat( r1 ) >= VM_IntAsFloat( r0 ) )
 			{
 				programCounter = r2;	//vm->instructionPointers[r2];
 				goto nextInstruction;
@@ -854,30 +870,31 @@ nextInstruction2:
 			goto nextInstruction;
 
 		case OP_NEGF:
-			((float *) opStack)[opStackOfs] =  -((float *) opStack)[opStackOfs];
+			opStack[opStackOfs] = VM_FloatAsInt( -VM_IntAsFloat( r0 ) );
 			goto nextInstruction;
 		case OP_ADDF:
 			opStackOfs--;
-			((float *) opStack)[opStackOfs] = ((float *) opStack)[opStackOfs] + ((float *) opStack)[(uint8_t) (opStackOfs + 1)];
+			opStack[opStackOfs] = VM_FloatAsInt( VM_IntAsFloat( r1 ) + VM_IntAsFloat( r0 ) );
 			goto nextInstruction;
 		case OP_SUBF:
 			opStackOfs--;
-			((float *) opStack)[opStackOfs] = ((float *) opStack)[opStackOfs] - ((float *) opStack)[(uint8_t) (opStackOfs + 1)];
+			opStack[opStackOfs] = VM_FloatAsInt( VM_IntAsFloat( r1 ) - VM_IntAsFloat( r0 ) );
 			goto nextInstruction;
 		case OP_DIVF:
 			opStackOfs--;
-			((float *) opStack)[opStackOfs] = ((float *) opStack)[opStackOfs] / ((float *) opStack)[(uint8_t) (opStackOfs + 1)];
+			opStack[opStackOfs] = VM_FloatAsInt( VM_IntAsFloat( r1 ) / VM_IntAsFloat( r0 ) );
 			goto nextInstruction;
 		case OP_MULF:
 			opStackOfs--;
-			((float *) opStack)[opStackOfs] = ((float *) opStack)[opStackOfs] * ((float *) opStack)[(uint8_t) (opStackOfs + 1)];
+			opStack[opStackOfs] = VM_FloatAsInt( VM_IntAsFloat( r1 ) * VM_IntAsFloat( r0 ) );
 			goto nextInstruction;
 
 		case OP_CVIF:
-			((float *) opStack)[opStackOfs] = (float) opStack[opStackOfs];
+			opStack[opStackOfs] = VM_FloatAsInt( (float) r0 );
 			goto nextInstruction;
 		case OP_CVFI:
-			opStack[opStackOfs] = Q_ftol(((float *) opStack)[opStackOfs]);
+			// must truncate, and Q_ftol rounds on some platforms
+			opStack[opStackOfs] = (int) VM_IntAsFloat( r0 );
 			goto nextInstruction;
 		case OP_SEX8:
 			opStack[opStackOfs] = (signed char) opStack[opStackOfs];

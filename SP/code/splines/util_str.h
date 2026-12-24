@@ -31,6 +31,10 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __UTIL_STR_H__
 #define __UTIL_STR_H__
 
+#if !defined(__GNUC__) && !defined(__attribute__)
+#define __attribute__(x)
+#endif
+
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
