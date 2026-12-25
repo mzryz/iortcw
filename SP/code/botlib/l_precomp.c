@@ -286,7 +286,7 @@ token_t *PC_CopyToken( token_t *token ) {
 		return NULL;
 	} //end if
 //	freetokens = freetokens->next;
-	memcpy( t, token, sizeof( token_t ) );
+	PS_CopyToken( t, token );
 	t->next = NULL;
 	numtokens++;
 	return t;
@@ -342,7 +342,7 @@ int PC_ReadSourceToken( source_t *source, token_t *token ) {
 		FreeScript( script );
 	} //end while
 	  //copy the already available token
-	memcpy( token, source->tokens, sizeof( token_t ) );
+	PS_CopyToken( token, source->tokens );
 	//free the read token
 	t = source->tokens;
 	source->tokens = source->tokens->next;
@@ -2753,7 +2753,7 @@ int PC_ReadToken( source_t *source, token_t *token ) {
 			} //end if
 		} //end if
 		  //copy token for unreading
-		memcpy( &source->token, token, sizeof( token_t ) );
+		PS_CopyToken( &source->token, token );
 		//found a token
 		return qtrue;
 	} //end while
@@ -2902,7 +2902,7 @@ int PC_CheckTokenType( source_t *source, int type, int subtype, token_t *token )
 	//if the type matches
 	if ( tok.type == type &&
 		 ( tok.subtype & subtype ) == subtype ) {
-		memcpy( token, &tok, sizeof( token_t ) );
+		PS_CopyToken( token, &tok );
 		return qtrue;
 	} //end if
 	  //

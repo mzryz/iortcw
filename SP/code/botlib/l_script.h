@@ -184,6 +184,13 @@ typedef struct token_s
 	struct token_s *next;           //next token in chain
 } token_t;
 
+// Tokens are over a kilobyte, but the words in them are short, so these leave out
+// what comes after the end of the word
+#define PS_ClearToken( token ) \
+	( ( token )->string[0] = ( token )->string[MAX_TOKEN - 1] = 0, \
+	  (void)memset( &( token )->type, 0, sizeof( token_t ) - offsetof( token_t, type ) ) )
+void PS_CopyToken( token_t *to, const token_t *from );
+
 //script file
 typedef struct script_s
 {

@@ -14,7 +14,7 @@ or (at your option) any later version.
 // Set IORTCW_PROFILE to a file name.  From the start of a timedemo, or while the game
 // starts and loads a level if IORTCW_PROFILE_LOADING is set too, a timer notes which
 // instruction is executing, and the file gets one line for each address seen:
-// "count address return-address library offset-in-library"
+// "count address return-address library offset-in-library name second"
 
 #ifndef __sgi
 #define _GNU_SOURCE
@@ -27,6 +27,8 @@ or (at your option) any later version.
 #include <string.h>
 #include <sys/time.h>
 #include <ucontext.h>
+
+int Sys_Milliseconds( void );
 
 #if defined( __sgi )
 #ifndef CTX_EPC
@@ -51,6 +53,7 @@ void Sys_ProfileModule( const char *name, void *address );
 
 typedef struct {
 	unsigned long	pc, ra;
+	int				second;		// only while loading
 } sample_t;
 
 // the start of what every system's Dl_info looks like
@@ -65,6 +68,7 @@ typedef struct {
 static sample_t			samples[MAX_SAMPLES];
 static volatile int		numSamples;
 static volatile int		lostSamples;
+static int				loading;
 
 static void ProfileTick( int sig, siginfo_t *info, void *context )
 {
@@ -79,6 +83,7 @@ static void ProfileTick( int sig, siginfo_t *info, void *context )
 	}
 	samples[ numSamples ].pc = SAMPLE_PC( uc );
 	samples[ numSamples ].ra = SAMPLE_RA( uc );
+	samples[ numSamples ].second = loading ? Sys_Milliseconds() / 1000 : 0;
 	numSamples++;
 }
 
@@ -90,7 +95,7 @@ static int CompareSamples( const void *a, const void *b )
 		return x->pc < y->pc ? -1 : 1;
 	if( x->ra != y->ra )
 		return x->ra < y->ra ? -1 : 1;
-	return 0;
+	return x->second - y->second;
 }
 
 static const char *landmarks[] = {
@@ -158,8 +163,8 @@ static void ProfileWrite( void )
 			info.fbase = NULL;
 			info.sname = NULL;
 		}
-		fprintf( f, "%d %lx %lx %s %lx %s\n", j - i, samples[i].pc, samples[i].ra,
-			info.fname, samples[i].pc - (unsigned long)info.fbase, info.sname ? info.sname : "-" );
+		fprintf( f, "%d %lx %lx %s %lx %s %d\n", j - i, samples[i].pc, samples[i].ra,
+			info.fname, samples[i].pc - (unsigned long)info.fbase, info.sname ? info.sname : "-", samples[i].second );
 	}
 	fclose( f );
 }
@@ -205,7 +210,10 @@ void Sys_ProfileStart( void )
 void Sys_ProfileLoading( void )
 {
 	if( getenv( "IORTCW_PROFILE_LOADING" ) )
+	{
+		loading = 1;
 		Sys_ProfileStart();
+	}
 }
 
 void Sys_ProfileLoaded( void )

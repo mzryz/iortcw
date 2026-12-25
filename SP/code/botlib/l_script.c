@@ -788,6 +788,16 @@ int PS_ReadLiteral( script_t *script, token_t *token ) {
 // Parameter:				-
 // Returns:					-
 // Changes Globals:		-
+void PS_CopyToken( token_t *to, const token_t *from ) {
+	size_t length = strlen( from->string );
+
+	if ( length > MAX_TOKEN - 1 ) {
+		length = MAX_TOKEN - 1;
+	}
+	memcpy( to->string, from->string, length );
+	to->string[length] = to->string[MAX_TOKEN - 1] = 0;
+	memcpy( &to->type, &from->type, sizeof( token_t ) - offsetof( token_t, type ) );
+} //end of the function PS_CopyToken
 //============================================================================
 int PS_ReadPunctuation( script_t *script, token_t *token ) {
 	int len;
@@ -810,7 +820,7 @@ int PS_ReadPunctuation( script_t *script, token_t *token ) {
 		if ( script->script_p + len <= script->end_p ) {
 			//if the script contains the punctuation
 			if ( !strncmp( script->script_p, p, len ) ) {
-				Q_strncpyz( token->string, p, MAX_TOKEN );
+				memcpy( token->string, p, len + 1 );
 				script->script_p += len;
 				token->type = TT_PUNCTUATION;
 				//sub type is the number of the punctuation
@@ -841,7 +851,7 @@ int PS_ReadPrimitive( script_t *script, token_t *token ) {
 	} //end while
 	token->string[len] = 0;
 	//copy the token into the script structure
-	memcpy( &script->token, token, sizeof( token_t ) );
+	PS_CopyToken( &script->token, token );
 	//primitive reading successfull
 	return 1;
 } //end of the function PS_ReadPrimitive
@@ -855,7 +865,7 @@ int PS_ReadToken( script_t *script, token_t *token ) {
 	//if there is a token available (from UnreadToken)
 	if ( script->tokenavailable ) {
 		script->tokenavailable = 0;
-		memcpy( token, &script->token, sizeof( token_t ) );
+		PS_CopyToken( token, &script->token );
 		return 1;
 	} //end if
 	  //save script pointer
@@ -863,7 +873,7 @@ int PS_ReadToken( script_t *script, token_t *token ) {
 	//save line counter
 	script->lastline = script->line;
 	//clear the token stuff
-	memset( token, 0, sizeof( token_t ) );
+	PS_ClearToken( token );
 	//start of the white space
 	script->whitespace_p = script->script_p;
 	token->whitespace_p = script->script_p;
@@ -917,7 +927,7 @@ int PS_ReadToken( script_t *script, token_t *token ) {
 		return 0;
 	} //end if
 	  //copy the token into the script structure
-	memcpy( &script->token, token, sizeof( token_t ) );
+	PS_CopyToken( &script->token, token );
 	//successfully read a token
 	return 1;
 } //end of the function PS_ReadToken
@@ -1070,7 +1080,7 @@ int PS_CheckTokenType( script_t *script, int type, int subtype, token_t *token )
 	//if the type matches
 	if ( tok.type == type &&
 		 ( tok.subtype & subtype ) == subtype ) {
-		memcpy( token, &tok, sizeof( token_t ) );
+		PS_CopyToken( token, &tok );
 		return 1;
 	} //end if
 	  //token is not available
@@ -1110,7 +1120,7 @@ void PS_UnreadLastToken( script_t *script ) {
 // Changes Globals:		-
 //============================================================================
 void PS_UnreadToken( script_t *script, token_t *token ) {
-	memcpy( &script->token, token, sizeof( token_t ) );
+	PS_CopyToken( &script->token, token );
 	script->tokenavailable = 1;
 } //end of the function UnreadToken
 //============================================================================

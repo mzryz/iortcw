@@ -150,13 +150,20 @@ which made it about 6% faster. The code is in [`tr_strips.c`](SP/code/renderer/t
 
 ### Loading levels
 
-The main part of loading the first level takes 12 seconds instead of 22. The game used to:
+From starting the game to playing the first level takes about 20 seconds. Before the last four changes below it
+was 32. The main part, from the loading screen on, went from 22 seconds to 10. The game used to:
 
 - open a `.pk3` file afresh for every sound, and search it for its index each time: 1,328 times for one level. Now
   it keeps the file open.
 - look for every file outside the `.pk3` files first, mostly in folders that don't exist. Now it remembers for two
   seconds that a folder is missing.
 - compare every texture with a smaller copy of itself twice, once for nothing.
+- read the `.pk3` files in thousands of tiny pieces, and each read has a fixed cost on IRIX. Now it reads larger ones:
+  4,400 for the first level instead of 13,100.
+- search the whole level again for every curved surface, to match up the edges. Now it only looks at the ones that
+  belong together.
+- work out the same table for compressing network messages at every start. Now the table is stored in the game.
+- clear and copy a full kilobyte for every word in a script or menu. Now it only copies the word.
 
 ### Smaller things
 
@@ -186,8 +193,8 @@ Set these in the game's console, in `autoexec.cfg`, or after `./play`, such as `
 | `r_bakeLight` | 0 | 1 draws walls once. See [above](#what-didnt-help) | `/vid_restart` |
 | `com_maxfps` | 76 | The most frames per second. 60 suits a 60 Hz monitor | At once |
 
-**Screen modes:** `r_mode 3` is 640x480, `4` is 800x600 and `6` is 1024x768. Only 640x480 has been played
-fullscreen so far.
+**Screen modes:** `r_mode 3` is 640x480, `4` is 800x600 and `6` is 1024x768. In a first try at 800x600,
+the first level mostly ran at 30 frames per second, so 640x480 is the smoother choice.
 
 **How it fills the screen.** The game asks IRIX which video formats suit your graphics card and monitor, loads
 the one that matches the size, such as `800x600_60`, and your monitor stretches the picture. It prefers 60 Hz, then

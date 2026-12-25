@@ -107,7 +107,7 @@ CLIENT := \
     snd_altivec.c snd_adpcm.c snd_dma.c snd_mem.c snd_mix.c snd_wavelet.c \
     snd_main.c snd_codec.c snd_codec_wav.c snd_codec_ogg.c \
     snd_openal.c) \
-  $(addprefix code/irix/, x11_glimp.c x11_vidmode.c x11_input.c irix_snd.c profile.c worker.c) \
+  $(addprefix code/irix/, x11_glimp.c x11_vidmode.c x11_input.c irix_snd.c profile.c worker.c zipfile.c) \
   $(filter-out %/tr_subs.c %/tr_altivec.c %/tr_bloom.c, $(wildcard code/renderer/*.c)) \
   $(wildcard $(JPEG)/j*.c) \
   $(OGG)/src/bitwise.c $(OGG)/src/framing.c \

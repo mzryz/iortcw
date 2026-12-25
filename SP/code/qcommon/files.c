@@ -41,6 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "../zlib-1.2.11/unzip.h"
 #ifdef USE_NATIVE_X11
 #include <errno.h>
+unzFile Sys_OpenZip( const char *name );		// code/irix/zipfile.c
 #include <sys/stat.h>
 #endif
 
@@ -587,7 +588,7 @@ static unzFile FS_OpenZip( const char *name )
 		}
 	}
 
-	zip = unzOpen( name );
+	zip = Sys_OpenZip( name );
 	if ( zip && empty >= 0 && strlen( name ) < sizeof( spareZips[empty].name ) )
 	{
 		strcpy( spareZips[empty].name, name );
@@ -681,6 +682,7 @@ static FILE *FS_OpenLooseFile( const char *path )
 }
 #else
 #define FS_OpenZip( name )			unzOpen( name )
+#define Sys_OpenZip( name )			unzOpen( name )
 #define FS_CloseZip( zip )			unzClose( zip )
 #define FS_OpenLooseFile( path )	Sys_FOpen( path, "rb" )
 #endif
@@ -2433,7 +2435,7 @@ static pack_t *FS_LoadZipFile(const char *zipfile, const char *basename)
 
 	fs_numHeaderLongs = 0;
 
-	uf = unzOpen( zipfile );
+	uf = Sys_OpenZip( zipfile );
 	err = unzGetGlobalInfo( uf,&gi );
 
 	if ( err != UNZ_OK ) {
