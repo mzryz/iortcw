@@ -77,6 +77,15 @@ typedef struct {
 	int checkcount;             // to avoid repeated testings
 } cbrush_t;
 
+#ifdef USE_NATIVE_X11
+// the part of a brush that is enough to reject most of them, so that a leaf's are close together
+typedef struct leafBox_s {
+	vec3_t	mins, maxs;
+	int		contents;
+	int		brush;
+} leafBox_t;
+#endif
+
 
 typedef struct {
 	int checkcount;                     // to avoid repeated testings
@@ -111,6 +120,9 @@ typedef struct {
 
 	int numLeafBrushes;
 	int         *leafbrushes;
+#ifdef USE_NATIVE_X11
+	struct leafBox_s	*leafBoxes;		// what each of the leafbrushes is, in the same order
+#endif
 
 	int numLeafSurfaces;
 	int         *leafsurfaces;

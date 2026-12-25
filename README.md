@@ -181,8 +181,12 @@ being drawn together. The code is in [`tr_layers.c`](SP/code/renderer/tr_layers.
   Now they only look when a setting has changed.
 - To predict your movement, the display code tested every move against every door and person around. Now it skips
   those that are out of reach.
+- Collision checks go through many walls and objects, and mostly wait for memory. The few numbers that rule most
+  of them out are now kept close together, and a line of sight no longer looks for objects behind the wall that
+  stops it. These checks take 30 to 40% less time, with the same results.
 
-In a replay of the first level, with a fight, this saves 0.6 to 1.1 ms of the main processor's work a frame.
+In a replay of the first level, with a fight, all this makes the frames in which the game's logic runs 1.7 ms
+shorter (20.2 to 18.5 ms), the ones after 1.3 ms, and the others 0.3 ms.
 
 ### Smaller things
 

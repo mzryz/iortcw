@@ -679,6 +679,37 @@ void CM_TraceThroughLeaf( traceWork_t *tw, cLeaf_t *leaf ) {
 	cbrush_t    *b;
 	cPatch_t    *patch;
 
+#ifdef USE_NATIVE_X11
+	// those of the world, not of doors or people.  The same tests, looking only at what's needed
+	if ( leaf->firstLeafBrush >= 0 && leaf->firstLeafBrush + leaf->numLeafBrushes <= cm.numLeafBrushes ) {
+		const leafBox_t	*box = cm.leafBoxes + leaf->firstLeafBrush, *end = box + leaf->numLeafBrushes;
+		const float		*mins = tw->bounds[0], *maxs = tw->bounds[1];
+
+		for ( ; box < end ; box++ ) {
+			if ( !( box->contents & tw->contents ) ) {
+				continue;
+			}
+			if ( maxs[0] < box->mins[0] - SURFACE_CLIP_EPSILON
+				 || maxs[1] < box->mins[1] - SURFACE_CLIP_EPSILON
+				 || maxs[2] < box->mins[2] - SURFACE_CLIP_EPSILON
+				 || mins[0] > box->maxs[0] + SURFACE_CLIP_EPSILON
+				 || mins[1] > box->maxs[1] + SURFACE_CLIP_EPSILON
+				 || mins[2] > box->maxs[2] + SURFACE_CLIP_EPSILON ) {
+				continue;
+			}
+			b = &cm.brushes[box->brush];
+			if ( b->checkcount == cm.checkcount ) {
+				continue;   // already checked this brush in another leaf
+			}
+			b->checkcount = cm.checkcount;
+
+			CM_TraceThroughBrush( tw, b );
+			if ( !tw->trace.fraction ) {
+				return;
+			}
+		}
+	} else
+#endif
 	// trace line against all brushes in the leaf
 	for ( k = 0 ; k < leaf->numLeafBrushes ; k++ ) {
 		brushnum = cm.leafbrushes[leaf->firstLeafBrush + k];

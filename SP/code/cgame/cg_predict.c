@@ -730,8 +730,10 @@ void CG_PredictPlayerState( void ) {
 	for ( cmdNum = current - CMD_BACKUP + 1 ; cmdNum <= current ; cmdNum++ ) {
 		// get the command
 		trap_GetUserCmd( cmdNum, &cg_pmove.cmd );
+#ifndef USE_NATIVE_X11
 		// get the previous command
 		trap_GetUserCmd( cmdNum - 1, &cg_pmove.oldcmd );
+#endif
 
 		if ( cg_pmove.pmove_fixed ) {
 			PM_UpdateViewAngles( cg_pmove.ps, &cg_pmove.cmd, CG_Trace );
@@ -746,6 +748,10 @@ void CG_PredictPlayerState( void ) {
 		if ( cg_pmove.cmd.serverTime > latestCmd.serverTime ) {
 			continue;
 		}
+#ifdef USE_NATIVE_X11
+		// get the previous command, which most don't need
+		trap_GetUserCmd( cmdNum - 1, &cg_pmove.oldcmd );
+#endif
 
 		// check for a prediction error from last frame
 		// on a lan, this will often be the exact value

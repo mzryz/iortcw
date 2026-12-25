@@ -380,7 +380,8 @@ void CMod_LoadLeafBrushes( lump_t *l ) {
 	}
 	count = l->filelen / sizeof( *in );
 
-	cm.leafbrushes = Hunk_Alloc( count * sizeof( *cm.leafbrushes ), h_high );
+	// one more for the box model
+	cm.leafbrushes = Hunk_Alloc( ( count + BOX_BRUSHES ) * sizeof( *cm.leafbrushes ), h_high );
 	cm.numLeafBrushes = count;
 
 	out = cm.leafbrushes;
@@ -688,6 +689,18 @@ void CM_LoadMap( const char *name, qboolean clientload, int *checksum ) {
 	FS_FreeFile( buf.v );
 
 	CM_InitBoxHull();
+
+#ifdef USE_NATIVE_X11
+	cm.leafBoxes = Hunk_Alloc( cm.numLeafBrushes * sizeof( *cm.leafBoxes ), h_high );
+	for ( i = 0 ; i < cm.numLeafBrushes ; i++ ) {
+		cbrush_t	*b = &cm.brushes[cm.leafbrushes[i]];
+
+		VectorCopy( b->bounds[0], cm.leafBoxes[i].mins );
+		VectorCopy( b->bounds[1], cm.leafBoxes[i].maxs );
+		cm.leafBoxes[i].contents = b->contents;
+		cm.leafBoxes[i].brush = cm.leafbrushes[i];
+	}
+#endif
 
 	CM_FloodAreaConnections();
 

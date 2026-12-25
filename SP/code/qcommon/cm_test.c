@@ -256,6 +256,15 @@ int CM_PointContents( const vec3_t p, clipHandle_t model ) {
 
 	contents = 0;
 	for ( k = 0 ; k < leaf->numLeafBrushes ; k++ ) {
+#ifdef USE_NATIVE_X11
+		if ( !model ) {
+			const leafBox_t	*box = &cm.leafBoxes[leaf->firstLeafBrush + k];
+
+			if ( !CM_BoundsIntersectPoint( box->mins, box->maxs, p ) ) {
+				continue;
+			}
+		}
+#endif
 		brushnum = cm.leafbrushes[leaf->firstLeafBrush + k];
 		b = &cm.brushes[brushnum];
 

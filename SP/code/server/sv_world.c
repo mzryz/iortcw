@@ -79,6 +79,20 @@ typedef struct worldSector_s {
 #define AREA_NODES  64
 
 worldSector_t sv_worldSectors[AREA_NODES];
+
+#ifdef USE_NATIVE_X11
+// The boxes and lists of linked entities again, close together.  Looking for what is in an area
+// goes through all of them, and an entity and its svEntity_t are far too large for that.
+typedef struct {
+	vec3_t	absmin, absmax;
+	int		next;				// entity number, or -1
+	int		pad;
+} entityBox_t;
+
+static entityBox_t	sv_entityBoxes[MAX_GENTITIES];
+
+#define SV_BoxNumber( svEnt ) ( ( svEnt ) ? (int)( ( svEnt ) - sv.svEntities ) : -1 )
+#endif
 int sv_numworldSectors;
 
 
@@ -187,13 +201,16 @@ void SV_UnlinkEntity( sharedEntity_t *gEnt ) {
 	ent->worldSector = NULL;
 
 	if ( ws->entities == ent ) {
-		ws->entities = ent->nextEntityInWorldSector;
+		ws->entities = ent->nextEntityInWorldSector;		// the next box stays the same
 		return;
 	}
 
 	for ( scan = ws->entities ; scan ; scan = scan->nextEntityInWorldSector ) {
 		if ( scan->nextEntityInWorldSector == ent ) {
 			scan->nextEntityInWorldSector = ent->nextEntityInWorldSector;
+#ifdef USE_NATIVE_X11
+			sv_entityBoxes[SV_BoxNumber( scan )].next = SV_BoxNumber( ent->nextEntityInWorldSector );
+#endif
 			return;
 		}
 	}
@@ -370,6 +387,15 @@ void SV_LinkEntity( sharedEntity_t *gEnt ) {
 	// link it in
 	ent->worldSector = node;
 	ent->nextEntityInWorldSector = node->entities;
+#ifdef USE_NATIVE_X11
+	{
+		entityBox_t	*box = &sv_entityBoxes[SV_BoxNumber( ent )];
+
+		VectorCopy( gEnt->r.absmin, box->absmin );
+		VectorCopy( gEnt->r.absmax, box->absmax );
+		box->next = SV_BoxNumber( node->entities );
+	}
+#endif
 	node->entities = ent;
 
 	gEnt->r.linked = qtrue;
@@ -400,6 +426,26 @@ SV_AreaEntities_r
 ====================
 */
 static void SV_AreaEntities_r( worldSector_t *node, areaParms_t *ap ) {
+#ifdef USE_NATIVE_X11
+	const float	*mins = ap->mins, *maxs = ap->maxs;
+	int			num;
+
+	for ( num = SV_BoxNumber( node->entities ) ; num >= 0 ; num = sv_entityBoxes[num].next ) {
+		const entityBox_t	*box = &sv_entityBoxes[num];
+
+		if ( box->absmin[0] > maxs[0] || box->absmin[1] > maxs[1] || box->absmin[2] > maxs[2]
+			 || box->absmax[0] < mins[0] || box->absmax[1] < mins[1] || box->absmax[2] < mins[2] ) {
+			continue;
+		}
+
+		if ( ap->count == ap->maxcount ) {
+			Com_DPrintf( "SV_AreaEntities: MAXCOUNT\n" );
+			return;
+		}
+
+		ap->list[ap->count++] = num;
+	}
+#else
 	svEntity_t  *check, *next;
 	sharedEntity_t *gcheck;
 
@@ -425,6 +471,7 @@ static void SV_AreaEntities_r( worldSector_t *node, areaParms_t *ap ) {
 		ap->list[ap->count] = check - sv.svEntities;
 		ap->count++;
 	}
+#endif
 
 	if ( node->axis == -1 ) {
 		return;     // terminal node
@@ -661,6 +708,16 @@ void SV_Trace( trace_t *results, const vec3_t start, const vec3_t mins, const ve
 			clip.boxmaxs[i] = clip.start[i] + clip.maxs[i] + 1;
 		}
 	}
+
+#ifdef USE_NATIVE_X11
+	// a line can't touch anything behind where the world stopped it
+	if ( clip.trace.fraction < 1 && !clip.trace.startsolid && VectorCompare( mins, vec3_origin ) && VectorCompare( maxs, vec3_origin ) ) {
+		for ( i = 0 ; i < 3 ; i++ ) {
+			clip.boxmins[i] = MIN( start[i], clip.trace.endpos[i] ) - 2;
+			clip.boxmaxs[i] = MAX( start[i], clip.trace.endpos[i] ) + 2;
+		}
+	}
+#endif
 
 	// clip to other solid entities
 	SV_ClipMoveToEntities( &clip );
