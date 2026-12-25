@@ -8,10 +8,35 @@ This is an unofficial port of [iortcw](https://github.com/iortcw/iortcw), tuned 
 please report problems here and not to them. It builds on the same work as the
 [Quake III Arena port](https://github.com/mzryz/ioq3/tree/irix).
 
-**Contents:** [What it does](#what-it-does) · [Speed](#speed) · [What you need](#what-you-need) ·
+**Contents:** [Install the package](#install-the-package) · [What it does](#what-it-does) · [Speed](#speed) · [What you need](#what-you-need) ·
 [Quick start](#quick-start) · [Where files go](#where-files-go) ·
 [What makes it fast](#what-makes-it-fast) · [Settings](#settings) · [Quirks](#quirks) ·
 [Troubleshooting](#troubleshooting) · [For developers](#for-developers) · [Thanks](#thanks)
+
+## Install the package
+
+You don't need to build anything: **[download iortcw-1.0-irix.tardist](https://github.com/mzryz/iortcw/releases/download/irix-1.0/iortcw-1.0-irix.tardist)**
+(3 MB). The [release page](https://github.com/mzryz/iortcw/releases/tag/irix-1.0) has more details.
+
+It needs IRIX 6.5, OpenGL graphics, an R5000, R8000, R10000 or later processor, and the files of
+**your own copy of Return to Castle Wolfenstein**.
+
+1. Open the file with Software Manager, or as root:
+
+       inst -a -f iortcw-1.0-irix.tardist
+
+2. Copy the game's files, as root. If your game has a `scripts` folder in `main`, copy that too:
+
+       cp pak0.pk3 sp_pak*.pk3 /usr/local/games/iortcw/main
+       chmod 644 /usr/local/games/iortcw/main/*.pk3
+
+3. Log out of the desktop and in again. Then choose **Find > Games** on the Toolchest and open **Wolfenstein**,
+   or run `/usr/local/bin/iortcw`.
+
+It starts in a window. `/usr/local/bin/iortcw +set r_fullscreen 1` fills the screen, and it's remembered.
+Settings and saved games are in `~/.iortcw/main`, and the log is `~/.iortcw/log`.
+
+The sections on building, and on where files go, are for building it yourself with the scripts in `SP`.
 
 ## What it does
 
