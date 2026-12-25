@@ -1,0 +1,101 @@
+#!/bin/ksh
+# Build, then make a package for Software Manager: dist/iortcw-VERSION-irix.tardist
+# Raise both numbers for each new package that others get.
+VERSION=1.0
+NUMBER=101
+cd `dirname $0` || exit 1
+umask 022
+HERE=`pwd`
+OUT=$HERE/build/IRIX
+WORK=$OUT/package
+FROM=misc/irix/package
+TARDIST=$HERE/dist/iortcw-$VERSION-irix.tardist
+GENDIST=${GENDIST:-/usr/sbin/gendist}
+[ -x $GENDIST ] || { echo "No $GENDIST.  It's in SGI's inst_dev package."; exit 1; }
+[ -n "$NOBUILD" ] || ./b || exit 1
+
+# gendist needs SGI's strip, not a GNU one that may come first
+PATH=/usr/sbin:/usr/bsd:/sbin:/usr/bin:/bin:$PATH
+export PATH
+# but only GNU tar can leave out who made the package
+GTAR=${GTAR:-/usr/sgug/bin/tar}
+[ -x $GTAR ] || { echo "No $GTAR.  Set GTAR to where GNU tar is."; exit 1; }
+
+rm -rf $WORK
+mkdir -p $WORK/files $WORK/made $HERE/dist || exit 1
+chmod a+rwx $HERE/dist 2>/dev/null
+
+# add MODE FILE PLACE [ATTRIBUTE]: put a file in the package
+: > $WORK/list
+add() {
+	cp "$2" $WORK/files/`basename $3` || exit 1
+	echo "f $1 root sys $3 files/`basename $3` iortcw.sw.base $4" >> $WORK/list
+}
+folder() {
+	echo "d 0755 root sys $1 - iortcw.sw.base" >> $WORK/list
+}
+GAME=usr/local/games/iortcw
+folder usr/local
+folder usr/local/bin
+folder usr/local/games
+folder $GAME
+folder $GAME/main
+add 0755 $FROM/iortcw		usr/local/bin/iortcw
+add 0755 $OUT/iowolfsp		$GAME/iowolfsp
+add 0644 $FROM/README.txt	$GAME/README.txt
+add 0644 $FROM/NOTICES.txt	$GAME/NOTICES.txt
+add 0644 COPYING.txt		$GAME/COPYING.txt
+for m in cgame qagame ui; do
+	add 0755 $OUT/main/$m.sp.mips.so $GAME/main/$m.sp.mips.so
+done
+# The icon, and Games in the Icon Catalog (Find on the Toolchest).  The rules for icons are
+# compiled again after installing and removing.
+TYPES=usr/lib/filetype
+RULES="cd \$rbase/$TYPES; make -u > /dev/null 2>&1"
+PAGE=usr/lib/desktop/iconcatalog/pages/C/Games
+add 0644 $FROM/iortcw.fti $TYPES/install/iconlib/iortcw.fti
+add 0644 $FROM/iortcw.ftr $TYPES/install/iortcw.ftr "exitop(\"$RULES\") removeop(\"$RULES\")"
+folder $PAGE
+echo "l 0777 root sys $PAGE/Wolfenstein - iortcw.sw.base symval(/usr/local/bin/iortcw)" >> $WORK/list
+# gendist wants the list sorted by place
+LC_ALL=C sort -k 5,5 $WORK/list > $WORK/iortcw.idb || exit 1
+
+# What's only for finding errors takes a third of the space, and names folders of this machine
+strip $WORK/files/iowolfsp || exit 1
+# SGI's strip leaves shared libraries alone without -f
+strip -f $WORK/files/*.so || exit 1
+for f in $WORK/files/*; do
+	if strings -a $f | egrep "$HERE|/usr/people/" > /dev/null; then
+		echo "`basename $f` still names your folders, so there's no package."
+		exit 1
+	fi
+done
+
+cat > $WORK/iortcw.spec <<X
+product iortcw
+	id "iortcw $VERSION, Return to Castle Wolfenstein single player"
+	image sw
+		id "iortcw $VERSION Software"
+		version $NUMBER
+		order 9999
+		subsys base default
+			id "iortcw $VERSION Program"
+			replaces self
+			exp "iortcw.sw.base"
+		endsubsys
+	endimage
+endproduct
+X
+
+echo "Making the package..."
+cd $WORK || exit 1
+$GENDIST -v -dist $WORK/made -sbase . -idb iortcw.idb -spec iortcw.spec > gendist.log 2>&1
+if [ $? -ne 0 -o ! -f made/iortcw.sw ]; then
+	echo "PACKAGE FAILED:"
+	cat gendist.log
+	exit 1
+fi
+cd made && rm -f $TARDIST && $GTAR --format=ustar --owner=root --group=sys -cf $TARDIST iortcw iortcw.idb iortcw.sw || exit 1
+chmod a+rw $TARDIST
+ls -l $TARDIST
+echo "PACKAGE OK"

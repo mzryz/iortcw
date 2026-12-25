@@ -1,4 +1,5 @@
 build
+dist
 Makefile.local
 *.swp
 *tags

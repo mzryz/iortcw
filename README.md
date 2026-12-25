@@ -265,6 +265,7 @@ These lower the quality a little to make things faster, and are what the speeds 
 | Script in `SP` | What it does |
 |---|---|
 | `b` | Builds everything with MIPSpro |
+| `package` | Builds, and makes a package for Software Manager in `SP/dist`. It needs `/usr/sbin/gendist` from SGI's `inst_dev`. What goes in it is in `misc/irix/package`. The installed game starts with `/usr/local/bin/iortcw`, and keeps settings and saved games in `~/.iortcw` |
 | `play` | Starts the game. Anything you add is passed on, such as `./play +spmap escape2` |
 | `first` | The same, straight into the first level |
 | `record` | The same, and records a demo of it until you quit |

@@ -1,0 +1,86 @@
+#!/bin/ksh
+# iortcw: starts Return to Castle Wolfenstein (single player).
+# The desktop recognizes this file by the first word above, see iortcw.ftr.
+# Anything after the command is passed on, for example: iortcw +set r_fullscreen 1
+# See README.txt in the folder below.
+ROOT=${IORTCW_ROOT:-/usr/local/games/iortcw}
+MINE=$HOME/.iortcw
+umask 022
+
+# From an icon there is no terminal, so show messages in a window
+ICON=0
+if [ "$1" = -desktop ]; then
+	ICON=1
+	shift
+fi
+say() {
+	if [ $ICON = 1 -a -x /usr/bin/X11/xconfirm ]; then
+		mkdir -p $MINE
+		cat > $MINE/message
+		/usr/bin/X11/xconfirm -c -header "Return to Castle Wolfenstein" -icon error -b OK -B OK \
+			-file $MINE/message > /dev/null
+		rm -f $MINE/message
+	else
+		cat
+	fi
+}
+DISPLAY=${DISPLAY:-:0}
+export DISPLAY
+
+case `/sbin/hinv -t cpu 2>/dev/null` in
+*R4[0-9]00*)
+	echo "This program needs a MIPS IV processor: R5000, R8000, R10000 or later." | say
+	exit 1
+	;;
+esac
+
+mkdir -p $MINE/main || exit 1
+
+# Where the game's own files are: the folder that has "main" in it.  RTCW is remembered.
+FOUND=
+LAST=`cat $MINE/files 2>/dev/null`
+for d in "$RTCW" $MINE $ROOT "$LAST"; do
+	if [ -n "$d" -a -f "$d/main/pak0.pk3" ]; then
+		FOUND=$d
+		break
+	fi
+done
+if [ -z "$FOUND" ]; then
+	say <<X
+The files of Return to Castle Wolfenstein are missing.  They aren't included, so
+you need your own copy of the game.  Copy pak0.pk3 and sp_pak1.pk3 to
+sp_pak4.pk3 from its "main" folder to one of these:
+
+    $ROOT/main    for everyone, as root
+    $MINE/main    only for you
+
+Or start it once in a terminal with RTCW set to the folder that has "main" in it.
+X
+	exit 1
+fi
+if [ "$FOUND" != $ROOT -a "$FOUND" != $MINE ]; then
+	set -- +set fs_gogpath "$FOUND" "$@"
+	case $FOUND in
+	/*) echo "$FOUND" > $MINE/files ;;
+	esac
+fi
+
+# The first time, choose a small window, and use a second processor if there is one.
+# After that these are saved with the other settings.
+if [ ! -f $MINE/main/wolfconfig.cfg ]; then
+	CPUS=`/usr/sbin/mpadmin -n 2>/dev/null | wc -l`
+	SMP=0
+	[ $CPUS -gt 1 ] && SMP=1
+	set -- +set r_mode 3 +set r_fullscreen 0 +set r_smp $SMP +set s_mixThread $SMP "$@"
+fi
+
+mv $MINE/log $MINE/log.old 2>/dev/null
+$ROOT/iowolfsp +set fs_basepath $ROOT +set fs_homepath $MINE \
+	+set sv_pure 0 +set vm_cgame 0 +set vm_game 0 +set vm_ui 0 "$@" > $MINE/log 2>&1
+RESULT=$?
+if [ $RESULT -ne 0 ]; then
+	(echo "The game stopped with an error.  The end of $MINE/log:"
+	echo
+	tail -15 $MINE/log | cut -c1-100) | say
+fi
+exit $RESULT

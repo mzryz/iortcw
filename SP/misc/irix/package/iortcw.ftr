@@ -1,0 +1,15 @@
+# How the desktop shows and opens the start command of iortcw.
+# It goes by the start of the script, as links in the Icon Catalog have other names.
+TYPE iortcwExecutable
+	SUPERTYPE	Executable
+	MATCH		(mode & 0111) != 0 && string(11,8) == "# iortcw";
+	LEGEND		Castle Wolfenstein game
+	CMD OPEN	/usr/local/bin/iortcw -desktop
+	ICON {
+		if (opened) {
+			include("../iconlib/generic.exec.open.fti");
+		} else {
+			include("../iconlib/generic.exec.closed.fti");
+		}
+		include("iconlib/iortcw.fti");
+	}
