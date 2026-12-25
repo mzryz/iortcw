@@ -511,7 +511,8 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 		msurface_t  *surf, **mark;
 
 		// RF, hack, dlight elimination above is unreliable
-		dlightBits = 0xffffffff;
+		// but only for lights that exist, or every wall counts as lit
+		dlightBits = ( 1ULL << tr.refdef.num_dlights ) - 1;
 
 		tr.pc.c_leafs++;
 

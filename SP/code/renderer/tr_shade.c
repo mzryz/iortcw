@@ -691,13 +691,9 @@ RB_FogPass
 Blends a fog texture on top of everything else
 ===================
 */
-static void RB_FogPass( void ) {
+void RB_SetFogPass( void ) {
 	fog_t       *fog;
 	int i;
-
-	if ( backEnd.refdef.rdflags & RDF_SNOOPERVIEW ) { // no fog pass in snooper
-		return;
-	}
 
 	qglEnableClientState( GL_COLOR_ARRAY );
 	qglColorPointer( 4, GL_UNSIGNED_BYTE, 0, tess.svars.colors );
@@ -720,7 +716,13 @@ static void RB_FogPass( void ) {
 	} else {
 		GL_State( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA );
 	}
+}
 
+static void RB_FogPass( void ) {
+	if ( backEnd.refdef.rdflags & RDF_SNOOPERVIEW ) { // no fog pass in snooper
+		return;
+	}
+	RB_SetFogPass();
 	R_DrawElements( tess.numIndexes, tess.indexes );
 }
 

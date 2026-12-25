@@ -90,11 +90,11 @@ for what in "$@"; do
 		# the second run waits for the graphics card after each part, so it's slower
 		MINE=`ls -t home/main/demos/*.dm_50 2>/dev/null | head -1 | sed 's/.*demos.//; s/.dm_50$//'`
 		unset IORTCW_PROFILE
-		# and the third leaves out the glow around lamps
+		# and the third draws the walls one shader at a time
 		for how in 1 2 3; do
 			set -- +set r_timeParts $how
-			[ $how = 3 ] && set -- +set r_timeParts 1 +set r_flares 0
-			run parts-$how ${MINE:-escape2} +set r_smp 1 "$@"
+			[ $how = 3 ] && set -- +set r_timeParts 1 +set r_layers 0
+			run parts-$how ${MINE:-escape2} +set r_smp 1 +set r_flares 1 +set r_layers 1 "$@"
 			sed -n '/part by part/,/Lamp glows looked/p' $OUT/parts-$how.log | tr -d '\010'
 		done
 		;;

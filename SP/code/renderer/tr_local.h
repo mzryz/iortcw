@@ -1227,12 +1227,18 @@ extern cvar_t	*r_bakeMegs;	// texture memory to use for that
 extern cvar_t	*r_bakePage;	// size of those textures: 512 or 1024
 extern cvar_t	*r_bakeDetail;	// how much of the walls' detail to keep at least, 1 = all
 
+extern cvar_t	*r_layers;		// draw the walls a layer at a time, see tr_layers.c
 extern cvar_t	*r_timeParts;	// where the time for drawing goes, see tr_timing.c
 extern cvar_t	*r_occlude;		// leave out what is hidden behind walls
 extern cvar_t	*r_strips;		// sort triangles into long strips when loading
 
 void R_SortIntoStrips( int *indexes, int numIndexes, int numVerts );
 void R_HideSurfaces( int first );
+void RB_DrawLayers( drawSurf_t *drawSurfs, int numDrawSurfs, byte *done );
+void SetIteratorFog( void );
+void RB_SetFogPass( void );
+extern qboolean fogIsOn;
+extern vec4_t fogColorNow;
 
 typedef enum { THING_FRAME, THING_VIEW, THING_WALLS, THING_CURVES, THING_MESHES, THING_DOORS, THING_MODELS, THING_CHARACTERS,
 	THING_GUN, THING_EFFECTS, THING_SKY, THING_GLOWS, THING_DISPLAY, THING_SHOW, THING_REST, THING_COUNT } timing_t;

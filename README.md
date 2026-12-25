@@ -165,6 +165,16 @@ was 32. The main part, from the loading screen on, went from 22 seconds to 10. T
 - work out the same table for compressing network messages at every start. Now the table is stored in the game.
 - clear and copy a full kilobyte for every word in a script or menu. Now it only copies the word.
 
+### Walls in layers
+
+Without multitexture, a wall is drawn twice: once for its light and once for its texture. Changing textures and
+settings costs VPro's driver more than the walls themselves. So the game now draws the light of all simple walls
+first, then all their textures, and then any fog, with walls that share an image together. That halves the changes
+for walls. In the torture room it saves about 0.5 ms a frame.
+
+The original game also marked every wall as lit by a moving light, even without any lights, which kept walls from
+being drawn together. The code is in [`tr_layers.c`](SP/code/renderer/tr_layers.c).
+
 ### Smaller things
 
 - The enemies' code reset 2,048 records several times for each step of the game, but only used a few.
@@ -190,6 +200,7 @@ Set these in the game's console, in `autoexec.cfg`, or after `./play`, such as `
 | `s_mixThread` | 0, but the first `./play` turns it on | Mixes sound in its own thread | `/snd_restart` |
 | `r_occlude` | 1 | Leaves out what's behind walls, and skies that are out of sight | At once |
 | `r_strips` | 1 | Sorts triangles into [long strips](#longer-strips-of-triangles) when loading | `/vid_restart` |
+| `r_layers` | 1 | Draws [walls in layers](#walls-in-layers). Try 0 if walls look wrong | At once |
 | `r_copyFrame` | 0 | Shows frames without waiting for the monitor. The picture can tear | At once |
 | `r_videoSwitch` | 1 | Switches the video output so that fullscreen fills the screen. 0 centres the picture on black | `/vid_restart` |
 | `r_bakeLight` | 0 | 1 draws walls once. See [above](#what-didnt-help) | `/vid_restart` |

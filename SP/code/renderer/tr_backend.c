@@ -893,6 +893,9 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	int oldNumVerts, oldNumIndex;
 //GR - tessellation flag
 	int atiTess = 0, oldAtiTess;
+#ifdef USE_NATIVE_X11
+	static byte	done[MAX_DRAWSURFS];
+#endif
 
 	// save original time for entity shader offsets
 	originalTime = backEnd.refdef.floatTime;
@@ -904,6 +907,10 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	}
 #endif
 	RB_BeginDrawingView();
+
+#ifdef USE_NATIVE_X11
+	RB_DrawLayers( drawSurfs, numDrawSurfs, done );
+#endif
 
 	// draw everything
 	oldEntityNum = -1;
@@ -921,6 +928,11 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	backEnd.pc.c_surfaces += numDrawSurfs;
 
 	for ( i = 0, drawSurf = drawSurfs ; i < numDrawSurfs ; i++, drawSurf++ ) {
+#ifdef USE_NATIVE_X11
+		if ( done[i] ) {
+			continue;
+		}
+#endif
 		if ( drawSurf->sort == oldSort ) {
 			// fast path, same as previous sort
 			oldNumVerts = tess.numVertexes;
