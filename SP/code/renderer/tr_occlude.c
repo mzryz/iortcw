@@ -34,16 +34,28 @@ or (at your option) any later version.
 #define NEAREST		4.0f	// walls are cut off here
 #define LEAST_AREA	40		// smaller ones hide too little to be worth it
 #define PATIENCE	4		// frames that a surface has to be hidden before it's left out
-#define TILE		4		// the picture's points are also looked at in squares of this size
+#define TILE		4		// the picture's points are also looked at in squares of this size, which have to fit
 #define TRIES		8		// after so many frames with next to nothing hidden,
 #define REST		30		// do without for this many
 #define MARGIN		8		// how far a model may reach out of its box
 
 static float	depth[HEIGHT][WIDTH];	// 1 / distance along the view, 0 = nothing there
-static float	farthest[( HEIGHT + TILE - 1 ) / TILE][( WIDTH + TILE - 1 ) / TILE];	// smallest in each square
+static float	farthest[HEIGHT / TILE][WIDTH / TILE];	// smallest in each square
 static qboolean	ready;
 static vec3_t	eye, forward, right, down;	// a point is at dot( right ) / dot( forward )
+static float	rightScale, downScale;	// 1 / square of their lengths
 static float	centerX, centerY;
+
+// the smallest number of whole points that isn't less than x, for x > 0
+#define ROUND_UP( x )	( 1024 - (int)( 1024 - ( x ) ) )
+
+typedef struct {
+	float		x0, x1, y0, y1;		// around a surface on the picture
+	float		nearest;			// 1 / distance
+	qboolean	cut;				// some of it is too near or behind the eye
+} area_t;
+
+static area_t	areas[MAX_DRAWSURFS];
 
 static int		statFrames, statSurfs, statHiddenSurfs, statModels, statHiddenModels;
 static double	statMsec;
@@ -77,56 +89,139 @@ static qboolean R_IsWall( const shader_t *shader ) {
 
 /*
 ================
-R_DrawTriangle
+R_DrawOutline
 
-The depth comes from the plane: 1 / distance = a * x + b * y + c
+Draws a shape without dents from the points around it.  Then each row has one edge
+that goes down and one that goes up.  The depth comes from the plane:
+1 / distance = a * x + b * y + c
 ================
 */
-static void R_DrawTriangle( const float *p0, const float *p1, const float *p2, float a, float b, float c ) {
-	const float	*top = p0, *mid = p1, *bottom = p2, *swap;
-	int			y, y0, y1;
-	float		longStep, step;
+static void R_DrawOutline( const float (*points)[3], int num, float a, float b, float c ) {
+	static float	sides[2][HEIGHT];
+	int				i, x, y, last, y0 = HEIGHT, y1 = 0;
 
-	if ( mid[1] < top[1] ) { swap = top; top = mid; mid = swap; }
-	if ( bottom[1] < top[1] ) { swap = top; top = bottom; bottom = swap; }
-	if ( bottom[1] < mid[1] ) { swap = mid; mid = bottom; bottom = swap; }
-	if ( bottom[1] <= 0 || top[1] >= HEIGHT || bottom[1] - top[1] < 1e-3f ) {
-		return;
-	}
+	for ( i = 0 ; i < num ; i++ ) {
+		const float	*p = points[i], *q = points[i + 1 < num ? i + 1 : 0];
+		float		*side = sides[0], at, step;
 
-	// a point of the picture belongs to the triangle if its middle does
-	y0 = top[1] <= 0.5f ? 0 : (int)ceil( top[1] - 0.5f );
-	y1 = bottom[1] >= HEIGHT ? HEIGHT - 1 : (int)ceil( bottom[1] - 0.5f ) - 1;
-	longStep = ( bottom[0] - top[0] ) / ( bottom[1] - top[1] );
-	for ( y = y0 ; y <= y1 ; y++ ) {
-		float	py = y + 0.5f, left = top[0] + ( py - top[1] ) * longStep, end, z;
-		float	*row = depth[y];
-		int		x, x1;
+		if ( p[1] > q[1] ) {
+			const float *swap = p;
 
-		if ( py < mid[1] ) {
-			step = ( mid[0] - top[0] ) / ( mid[1] - top[1] );
-			end = top[0] + ( py - top[1] ) * step;
-		} else {
-			step = bottom[1] - mid[1];
-			end = step > 1e-6f ? mid[0] + ( py - mid[1] ) * ( bottom[0] - mid[0] ) / step : mid[0];
+			p = q;
+			q = swap;
+			side = sides[1];
 		}
-		if ( end < left ) {
-			z = left;
-			left = end;
-			end = z;
-		}
-		if ( end <= 0 || left >= WIDTH ) {
+		if ( q[1] <= 0.5f || p[1] > HEIGHT - 0.5f ) {
 			continue;
 		}
-		x = left <= 0.5f ? 0 : (int)ceil( left - 0.5f );
-		x1 = end >= WIDTH ? WIDTH - 1 : (int)ceil( end - 0.5f ) - 1;
-		z = a * ( x + 0.5f ) + b * py + c;
-		for ( ; x <= x1 ; x++, z += a ) {
-			if ( z > row[x] ) {
-				row[x] = z;
-			}
+		y = p[1] <= 0.5f ? 0 : ROUND_UP( p[1] - 0.5f );
+		last = q[1] >= HEIGHT ? HEIGHT : ROUND_UP( q[1] - 0.5f );
+		if ( y >= last ) {
+			continue;
+		}
+		y0 = MIN( y0, y );
+		y1 = MAX( y1, last );
+		step = ( q[0] - p[0] ) / ( q[1] - p[1] );
+		at = p[0] + ( y + 0.5f - p[1] ) * step;
+		for ( ; y < last ; y++, at += step ) {
+			side[y] = at;
 		}
 	}
+
+	c += a * 0.5f + b * 0.5f;
+	for ( y = y0 ; y < y1 ; y++ ) {
+		float	left = MIN( sides[0][y], sides[1][y] ), end = MAX( sides[0][y], sides[1][y] );
+		float	*row = depth[y], z;
+
+		if ( end <= 0.5f || left > WIDTH - 0.5f ) {
+			continue;
+		}
+		x = left <= 0.5f ? 0 : ROUND_UP( left - 0.5f );
+		last = end >= WIDTH ? WIDTH : ROUND_UP( end - 0.5f );
+		z = b * y + c;
+		for ( ; x < last ; x++ ) {
+			float	here = z + a * x;
+
+			row[x] = here > row[x] ? here : row[x];
+		}
+	}
+}
+
+/*
+================
+R_CutOff
+
+Cuts off what is too near or behind the eye.  Points in front of that are on the
+picture already.
+================
+*/
+static int R_CutOff( const float **in, int num, float (*out)[3] ) {
+	int		k, left = 0;
+
+	for ( k = 0 ; k < num ; k++ ) {
+		const float	*p = in[k], *q = in[k + 1 < num ? k + 1 : 0];
+		qboolean	pIn = p[2] >= NEAREST, qIn = q[2] >= NEAREST;
+
+		if ( pIn ) {
+			VectorCopy( p, out[left] );
+			left++;
+		}
+		if ( pIn != qIn ) {
+			float	px = pIn ? ( p[0] - centerX ) * p[2] : p[0], py = pIn ? ( p[1] - centerY ) * p[2] : p[1];
+			float	qx = qIn ? ( q[0] - centerX ) * q[2] : q[0], qy = qIn ? ( q[1] - centerY ) * q[2] : q[1];
+			float	f = ( NEAREST - p[2] ) / ( q[2] - p[2] );
+
+			out[left][0] = centerX + ( px + f * ( qx - px ) ) / NEAREST;
+			out[left][1] = centerY + ( py + f * ( qy - py ) ) / NEAREST;
+			out[left][2] = NEAREST;
+			left++;
+		}
+	}
+	return left;
+}
+
+/*
+================
+R_FindArea
+
+The rectangle around some points on the picture.  Those too near or behind the eye
+are left as they are, and make the area cut.
+================
+*/
+static void R_FindArea( const float *xyz, int stride, int num, float (*points)[3], area_t *area ) {
+	float	x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, nearest = 0;
+	int		i;
+
+	area->cut = qfalse;
+	for ( i = 0 ; i < num ; i++, xyz += stride ) {
+		vec3_t	v;
+		float	w, px, py;
+
+		VectorSubtract( xyz, eye, v );
+		w = DotProduct( v, forward );
+		px = DotProduct( v, right );
+		py = DotProduct( v, down );
+		points[i][2] = w;
+		if ( w < NEAREST ) {
+			points[i][0] = px;
+			points[i][1] = py;
+			area->cut = qtrue;
+			continue;
+		}
+		w = 1 / w;
+		points[i][0] = px = centerX + px * w;
+		points[i][1] = py = centerY + py * w;
+		nearest = MAX( nearest, w );
+		x0 = MIN( x0, px );
+		x1 = MAX( x1, px );
+		y0 = MIN( y0, py );
+		y1 = MAX( y1, py );
+	}
+	area->x0 = x0;
+	area->x1 = x1;
+	area->y0 = y0;
+	area->y1 = y1;
+	area->nearest = nearest;
 }
 
 /*
@@ -134,139 +229,81 @@ static void R_DrawTriangle( const float *p0, const float *p1, const float *p2, f
 R_DrawWall
 ================
 */
-static void R_DrawWall( const srfSurfaceFace_t *face, qboolean twoSided ) {
+static void R_DrawWall( const srfSurfaceFace_t *face, float (*points)[3], const area_t *area, qboolean twoSided ) {
 	const int	*indexes = (const int *)( (const byte *)face + face->ofsIndices );
-	float		dist = face->plane.dist - DotProduct( face->plane.normal, eye );
-	float		a, b, c, points[MAX_FACE_POINTS * 2][3];
-	float		x0 = WIDTH, x1 = 0, y0 = HEIGHT, y1 = 0;
-	int			i, k;
-	qboolean	cut = qfalse;
+	float		dist, a, b, c, out[MAX_FACE_POINTS * 2][3];
+	const float	*in[MAX_FACE_POINTS];
+	int			i, k, num;
 
-	// the eye has to be in front
-	if ( twoSided ? fabs( dist ) < 0.5f : dist > -0.5f ) {
-		return;
-	}
-	if ( face->numPoints > MAX_FACE_POINTS * 2 ) {
-		return;
-	}
+	if ( !area->cut ) {
+		float	x0 = MAX( area->x0, 0 ), x1 = MIN( area->x1, WIDTH );
+		float	y0 = MAX( area->y0, 0 ), y1 = MIN( area->y1, HEIGHT );
 
-	a = DotProduct( face->plane.normal, right ) / ( dist * DotProduct( right, right ) );
-	b = DotProduct( face->plane.normal, down ) / ( dist * DotProduct( down, down ) );
-	c = DotProduct( face->plane.normal, forward ) / dist - a * centerX - b * centerY;
-	// as far as the farthest corner of each point of the picture
-	c -= ( fabs( a ) + fabs( b ) ) * 0.5f;
-
-	for ( i = 0 ; i < face->numPoints ; i++ ) {
-		vec3_t	v;
-		float	w;
-
-		VectorSubtract( face->points[i], eye, v );
-		w = DotProduct( v, forward );
-		points[i][0] = DotProduct( v, right );
-		points[i][1] = DotProduct( v, down );
-		points[i][2] = w;
-		if ( w < NEAREST ) {
-			cut = qtrue;
-			continue;
-		}
-		w = 1 / w;
-		points[i][0] = centerX + points[i][0] * w;
-		points[i][1] = centerY + points[i][1] * w;
-		x0 = MIN( x0, points[i][0] );
-		x1 = MAX( x1, points[i][0] );
-		y0 = MIN( y0, points[i][1] );
-		y1 = MAX( y1, points[i][1] );
-	}
-	if ( !cut ) {
-		x0 = MAX( x0, 0 );
-		y0 = MAX( y0, 0 );
-		x1 = MIN( x1, WIDTH );
-		y1 = MIN( y1, HEIGHT );
 		if ( x1 <= x0 || y1 <= y0 || ( x1 - x0 ) * ( y1 - y0 ) < LEAST_AREA ) {
 			return;
 		}
 	}
+	// the eye has to be in front
+	dist = face->plane.dist - DotProduct( face->plane.normal, eye );
+	if ( twoSided ? fabs( dist ) < 0.5f : dist > -0.5f ) {
+		return;
+	}
+
+	dist = 1 / dist;
+	a = DotProduct( face->plane.normal, right ) * dist * rightScale;
+	b = DotProduct( face->plane.normal, down ) * dist * downScale;
+	c = DotProduct( face->plane.normal, forward ) * dist - a * centerX - b * centerY;
+	// as far as the farthest corner of each point of the picture
+	c -= ( fabs( a ) + fabs( b ) ) * 0.5f;
+
+	if ( face->outline ) {
+		if ( !area->cut ) {
+			R_DrawOutline( (const float (*)[3])points, face->numPoints, a, b, c );
+			return;
+		}
+		for ( i = 0 ; i < face->numPoints ; i++ ) {
+			in[i] = points[i];
+		}
+		num = R_CutOff( in, face->numPoints, out );
+		if ( num >= 3 ) {
+			R_DrawOutline( (const float (*)[3])out, num, a, b, c );
+		}
+		return;
+	}
 
 	for ( i = 0 ; i + 2 < face->numIndices ; i += 3 ) {
-		const float	*in[3];
-		float		out[4][2];
-		int			num = 0;
-
 		for ( k = 0 ; k < 3 ; k++ ) {
 			in[k] = points[indexes[i + k]];
 		}
-		if ( !cut || ( in[0][2] >= NEAREST && in[1][2] >= NEAREST && in[2][2] >= NEAREST ) ) {
-			R_DrawTriangle( in[0], in[1], in[2], a, b, c );
-			continue;
-		}
-		// cut off what is too near or behind the eye.  Points in front of that are on
-		// the picture already.
-		for ( k = 0 ; k < 3 ; k++ ) {
-			const float	*p = in[k], *q = in[( k + 1 ) % 3];
-			qboolean	pIn = p[2] >= NEAREST, qIn = q[2] >= NEAREST;
-
-			if ( pIn ) {
-				out[num][0] = p[0];
-				out[num][1] = p[1];
-				num++;
-			}
-			if ( pIn != qIn ) {
-				float	px = pIn ? ( p[0] - centerX ) * p[2] : p[0], py = pIn ? ( p[1] - centerY ) * p[2] : p[1];
-				float	qx = qIn ? ( q[0] - centerX ) * q[2] : q[0], qy = qIn ? ( q[1] - centerY ) * q[2] : q[1];
-				float	f = ( NEAREST - p[2] ) / ( q[2] - p[2] );
-
-				out[num][0] = centerX + ( px + f * ( qx - px ) ) / NEAREST;
-				out[num][1] = centerY + ( py + f * ( qy - py ) ) / NEAREST;
-				num++;
-			}
-		}
+		num = R_CutOff( in, 3, out );
 		if ( num >= 3 ) {
-			R_DrawTriangle( out[0], out[1], out[2], a, b, c );
-		}
-		if ( num == 4 ) {
-			R_DrawTriangle( out[0], out[2], out[3], a, b, c );
+			R_DrawOutline( (const float (*)[3])out, num, a, b, c );
 		}
 	}
 }
 
 /*
 ================
-R_PointsHidden
+R_AreaHidden
 
-Whether everything between these points is covered
+Whether everything in this rectangle is covered
 ================
 */
-static qboolean R_PointsHidden( const float *xyz, int stride, int num ) {
-	float	x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, nearest = 0;
-	int		i, x, y, left, end, top, bottom, tileX, tileY;
+static qboolean R_AreaHidden( const area_t *area ) {
+	float	nearest = area->nearest * 1.002f;
+	int		x, y, left, end, top, bottom, tileX, tileY;
 
-	for ( i = 0 ; i < num ; i++, xyz += stride ) {
-		vec3_t	v;
-		float	w, px, py;
-
-		VectorSubtract( xyz, eye, v );
-		w = DotProduct( v, forward );
-		if ( w < NEAREST ) {
-			return qfalse;
-		}
-		w = 1 / w;
-		px = centerX + DotProduct( v, right ) * w;
-		py = centerY + DotProduct( v, down ) * w;
-		nearest = MAX( nearest, w );
-		x0 = MIN( x0, px );
-		x1 = MAX( x1, px );
-		y0 = MIN( y0, py );
-		y1 = MAX( y1, py );
+	if ( area->cut ) {
+		return qfalse;
 	}
-	if ( x1 < 0 || x0 > WIDTH || y1 < 0 || y0 > HEIGHT ) {
+	if ( area->x1 < 0 || area->x0 > WIDTH || area->y1 < 0 || area->y0 > HEIGHT ) {
 		return qfalse;		// OpenGL will see to it
 	}
-	left = MAX( 0, (int)MAX( x0, 0 ) - 1 );
-	top = MAX( 0, (int)MAX( y0, 0 ) - 1 );
-	end = MIN( WIDTH - 1, (int)MIN( x1, WIDTH ) + 1 );
-	bottom = MIN( HEIGHT - 1, (int)MIN( y1, HEIGHT ) + 1 );
+	left = MAX( 0, (int)MAX( area->x0, 0 ) - 1 );
+	top = MAX( 0, (int)MAX( area->y0, 0 ) - 1 );
+	end = MIN( WIDTH - 1, (int)MIN( area->x1, WIDTH ) + 1 );
+	bottom = MIN( HEIGHT - 1, (int)MIN( area->y1, HEIGHT ) + 1 );
 
-	nearest *= 1.002f;
 	for ( tileY = top / TILE ; tileY <= bottom / TILE ; tileY++ ) {
 		for ( tileX = left / TILE ; tileX <= end / TILE ; tileX++ ) {
 			int lastX, lastY;
@@ -290,28 +327,29 @@ static qboolean R_PointsHidden( const float *xyz, int stride, int num ) {
 }
 
 static void R_FindFarthest( void ) {
-	int		x, y, tileX;
+	int		x, y, i;
 
-	for ( y = 0 ; y < HEIGHT ; y++ ) {
-		const float	*row = depth[y];
-		float		*tiles = farthest[y / TILE];
+	for ( y = 0 ; y < HEIGHT / TILE ; y++ ) {
+		float	*tiles = farthest[y];
 
-		for ( x = tileX = 0 ; x < WIDTH ; x += TILE, tileX++ ) {
-			float	least = ( y % TILE ) ? tiles[tileX] : 1e9f;
-			int		i, last = MIN( x + TILE, WIDTH );
+		for ( x = 0 ; x < WIDTH / TILE ; x++ ) {
+			tiles[x] = 1e9f;
+		}
+		for ( i = 0 ; i < TILE ; i++ ) {
+			const float	*row = depth[y * TILE + i];
 
-			for ( i = x ; i < last ; i++ ) {
-				if ( row[i] < least ) {
-					least = row[i];
-				}
+			for ( x = 0 ; x < WIDTH / TILE ; x++, row += TILE ) {
+				float	one = MIN( row[0], row[1] ), two = MIN( row[2], row[3] );
+
+				one = MIN( one, two );
+				tiles[x] = MIN( tiles[x], one );
 			}
-			tiles[tileX] = least;
 		}
 	}
 }
 
-static qboolean R_BoxHidden( vec3_t bounds[2], const orientationr_t *or, float margin ) {
-	vec3_t	corners[8];
+static void R_FindBoxArea( vec3_t bounds[2], const orientationr_t *or, float margin, area_t *area ) {
+	vec3_t	corners[8], points[8];
 	int		i, k;
 
 	for ( i = 0 ; i < 8 ; i++ ) {
@@ -329,7 +367,65 @@ static qboolean R_BoxHidden( vec3_t bounds[2], const orientationr_t *or, float m
 			VectorCopy( v, corners[i] );
 		}
 	}
-	return R_PointsHidden( corners[0], 3, 8 );
+	R_FindArea( corners[0], 3, 8, points, area );
+}
+
+/*
+================
+R_IsOutline
+
+Whether the points of a wall go around it in order, without any dents, and the
+triangles fill all of that.  Called when loading a level.
+================
+*/
+qboolean R_IsOutline( const srfSurfaceFace_t *face ) {
+	const float	(*points)[VERTEXSIZE] = (const float (*)[VERTEXSIZE])face->points[0];
+	const int	*indexes = (const int *)( (const byte *)face + face->ofsIndices );
+	float		all = 0, filled = 0, size;
+	vec3_t		a, b, cross;
+	int			i, num = face->numPoints;
+
+	for ( i = 1 ; i + 1 < num ; i++ ) {
+		VectorSubtract( points[i], points[0], a );
+		VectorSubtract( points[i + 1], points[0], b );
+		CrossProduct( a, b, cross );
+		all += DotProduct( cross, face->plane.normal );
+	}
+	if ( fabs( all ) < 1 ) {
+		return qfalse;
+	}
+	for ( i = 0 ; i < num ; i++ ) {
+		const float	*p = points[i], *q = points[( i + 1 ) % num], *r = points[( i + 2 ) % num];
+		float		longest;
+
+		// each corner has to turn the same way, seen from its neighbours and from the first point
+		VectorSubtract( q, p, a );
+		VectorSubtract( r, q, b );
+		CrossProduct( a, b, cross );
+		size = DotProduct( cross, face->plane.normal );
+		longest = MAX( DotProduct( a, a ), DotProduct( b, b ) );
+		if ( ( all > 0 ? size : -size ) < -0.001f * longest ) {
+			return qfalse;
+		}
+		VectorSubtract( p, points[0], a );
+		VectorSubtract( q, points[0], b );
+		CrossProduct( a, b, cross );
+		size = DotProduct( cross, face->plane.normal );
+		longest = MAX( DotProduct( a, a ), DotProduct( b, b ) );
+		if ( ( all > 0 ? size : -size ) < -0.001f * longest ) {
+			return qfalse;
+		}
+	}
+	for ( i = 0 ; i + 2 < face->numIndices ; i += 3 ) {
+		if ( (unsigned)indexes[i] >= num || (unsigned)indexes[i + 1] >= num || (unsigned)indexes[i + 2] >= num ) {
+			return qfalse;
+		}
+		VectorSubtract( points[indexes[i + 1]], points[indexes[i]], a );
+		VectorSubtract( points[indexes[i + 2]], points[indexes[i]], b );
+		CrossProduct( a, b, cross );
+		filled += DotProduct( cross, face->plane.normal );
+	}
+	return fabs( fabs( filled ) - fabs( all ) ) <= 0.001f * fabs( all );
 }
 
 /*
@@ -372,21 +468,38 @@ void R_HideSurfaces( int first ) {
 	VectorScale( tr.viewParms.or.axis[1], scale, right );
 	scale = -( HEIGHT * 0.5f - BORDER ) / tan( tr.viewParms.fovY * M_PI / 360 );
 	VectorScale( tr.viewParms.or.axis[2], scale, down );
+	rightScale = 1 / DotProduct( right, right );
+	downScale = 1 / DotProduct( down, down );
 	Com_Memset( depth, 0, sizeof( depth ) );
 
 	for ( i = first ; i < num ; i++ ) {
-		if ( *list[i].surface == SF_FACE ) {
-			const shader_t *shader = tr.sortedShaders[( list[i].sort >> QSORT_SHADERNUM_SHIFT ) & ( MAX_SHADERS - 1 )];
+		area_t	*area = &areas[i];
 
-			const srfSurfaceFace_t *face = (const srfSurfaceFace_t *)list[i].surface;
+		switch ( *list[i].surface ) {
+		case SF_FACE: {
+			const srfSurfaceFace_t	*face = (const srfSurfaceFace_t *)list[i].surface;
+			const shader_t			*shader;
+			float					points[MAX_FACE_POINTS][3];
 
+			R_FindArea( face->points[0], VERTEXSIZE, face->numPoints, points, area );
 			// what was hidden just now is behind something that hides as much
 			if ( face->lastListed == frame - 1 && (unsigned)( frame - face->lastShown ) > PATIENCE ) {
-				continue;
+				break;
 			}
+			shader = tr.sortedShaders[( list[i].sort >> QSORT_SHADERNUM_SHIFT ) & ( MAX_SHADERS - 1 )];
 			if ( R_IsWall( shader ) ) {
-				R_DrawWall( (const srfSurfaceFace_t *)list[i].surface, shader->cullType == CT_TWO_SIDED );
+				R_DrawWall( face, points, area, shader->cullType == CT_TWO_SIDED );
 			}
+			break;
+		}
+		case SF_GRID:
+			R_FindBoxArea( ( (srfGridMesh_t *)list[i].surface )->meshBounds, NULL, 0, area );
+			break;
+		case SF_TRIANGLES:
+			R_FindBoxArea( ( (srfTriangles_t *)list[i].surface )->bounds, NULL, 0, area );
+			break;
+		default:
+			break;
 		}
 	}
 
@@ -397,28 +510,23 @@ void R_HideSurfaces( int first ) {
 		int *lastShown = NULL, *lastListed = NULL;
 
 		switch ( *list[i].surface ) {
-		case SF_FACE: {
-			const srfSurfaceFace_t *face = (const srfSurfaceFace_t *)list[i].surface;
-
+		case SF_FACE:
 			lastShown = &( (srfSurfaceFace_t *)list[i].surface )->lastShown;
 			lastListed = &( (srfSurfaceFace_t *)list[i].surface )->lastListed;
-			hidden = R_PointsHidden( face->points[0], VERTEXSIZE, face->numPoints );
 			break;
-		}
 		case SF_GRID:
 			lastShown = &( (srfGridMesh_t *)list[i].surface )->lastShown;
 			lastListed = &( (srfGridMesh_t *)list[i].surface )->lastListed;
-			hidden = R_BoxHidden( ( (srfGridMesh_t *)list[i].surface )->meshBounds, NULL, 0 );
 			break;
 		case SF_TRIANGLES:
 			lastShown = &( (srfTriangles_t *)list[i].surface )->lastShown;
 			lastListed = &( (srfTriangles_t *)list[i].surface )->lastListed;
-			hidden = R_BoxHidden( ( (srfTriangles_t *)list[i].surface )->bounds, NULL, 0 );
 			break;
 		default:
 			break;
 		}
 		if ( lastShown ) {
+			hidden = R_AreaHidden( &areas[i] );
 			numCovered += hidden;
 			// one that has just come into view counts as shown until now
 			if ( !hidden || *lastListed != frame - 1 ) {
@@ -460,6 +568,7 @@ qboolean R_ModelHidden( const trRefEntity_t *ent ) {
 	const model_t	*model = tr.currentModel;
 	const float		*box[2];
 	vec3_t			bounds[2];
+	area_t			area;
 	int				frames[2], i, k;
 	qboolean		hidden;
 
@@ -511,7 +620,8 @@ qboolean R_ModelHidden( const trRefEntity_t *ent ) {
 		bounds[0][k] = MIN( box[0][k], box[1][k] );
 		bounds[1][k] = MAX( box[0][3 + k], box[1][3 + k] );
 	}
-	hidden = R_BoxHidden( bounds, &tr.or, model->type == MOD_BRUSH ? 0 : MARGIN );
+	R_FindBoxArea( bounds, &tr.or, model->type == MOD_BRUSH ? 0 : MARGIN, &area );
+	hidden = R_AreaHidden( &area );
 	statModels++;
 	statHiddenModels += hidden;
 	return hidden;

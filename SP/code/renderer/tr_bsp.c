@@ -417,6 +417,9 @@ static void ParseFace( dsurface_t *ds, drawVert_t *verts, msurface_t *surf, int 
 	cv->plane.dist = DotProduct( cv->points[0], cv->plane.normal );
 	SetPlaneSignbits( &cv->plane );
 	cv->plane.type = PlaneTypeForNormal( cv->plane.normal );
+#ifdef USE_NATIVE_X11
+	cv->outline = R_IsOutline( cv );
+#endif
 
 	surf->data = (surfaceType_t *)cv;
 }

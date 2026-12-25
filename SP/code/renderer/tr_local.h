@@ -682,6 +682,7 @@ typedef struct {
 	// dynamic lighting information
 	int			dlightBits[SMP_FRAMES];
 	int			lastShown, lastListed;		// see tr_occlude.c
+	qboolean	outline;					// its points go around it in order, without dents
 
 	// triangle definitions (no normals at points)
 	int numPoints;
@@ -1231,6 +1232,7 @@ extern cvar_t	*r_strips;		// sort triangles into long strips when loading
 
 void R_SortIntoStrips( int *indexes, int numIndexes, int numVerts );
 void R_HideSurfaces( int first );
+qboolean R_IsOutline( const srfSurfaceFace_t *face );
 qboolean R_ModelHidden( const trRefEntity_t *ent );
 void R_ReportHidden( void );
 void R_SkipUnseenSky( const drawSurf_t *drawSurfs, int numDrawSurfs );
