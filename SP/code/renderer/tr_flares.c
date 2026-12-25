@@ -90,6 +90,12 @@ typedef struct flare_s {
 	float scale;
 
 	int id;
+
+#ifdef USE_NATIVE_X11
+	qboolean	testNow;			// chosen by RB_ChooseFlares
+	qboolean	tested, uncovered;	// what the last test found
+	int			testTime;
+#endif
 } flare_t;
 
 #define     MAX_FLARES      256
@@ -217,6 +223,12 @@ void RB_AddFlare( void *surface, int fogNum, vec3_t point, vec3_t color, float s
 	if ( f->addedFrame != backEnd.viewParms.frameCount - 1 ) {
 		f->visible = qfalse;
 		f->fadeTime = backEnd.refdef.time - 2000;
+#ifdef USE_NATIVE_X11
+		// some are added twice in a frame
+		if ( f->addedFrame != backEnd.viewParms.frameCount ) {
+			f->tested = f->uncovered = qfalse;
+		}
+#endif
 	}
 
 	f->addedFrame = backEnd.viewParms.frameCount;
@@ -336,6 +348,52 @@ FLARE BACK END
 ===============================================================================
 */
 
+#ifdef USE_NATIVE_X11
+#define TEST_AGAIN	200		// msec until a flare is looked at again
+
+/*
+==================
+RB_ChooseFlares
+
+Reading back from the graphics card takes about a millisecond on VPro, as it has to
+finish everything first.  Flares fade in and out anyway, so each one is only tested
+a few times a second, and different ones in different frames.
+==================
+*/
+static void RB_ChooseFlares( void ) {
+	flare_t		*f, *longest;
+	int			num = 0, left, wait, longestWait;
+
+	for ( f = r_activeFlares ; f ; f = f->next ) {
+		f->testNow = qfalse;
+		num += f->addedFrame == backEnd.viewParms.frameCount && ( f->flags & 1 );
+	}
+	// enough for all to have their turn in time
+	for ( left = ( num + 7 ) / 8 ; left > 0 ; left-- ) {
+		longest = NULL;
+		longestWait = 0;
+		for ( f = r_activeFlares ; f ; f = f->next ) {
+			if ( f->testNow || !( f->flags & 1 ) || f->addedFrame != backEnd.viewParms.frameCount ||
+				f->frameSceneNum != backEnd.viewParms.frameSceneNum || f->inPortal != backEnd.viewParms.isPortal ) {
+				continue;
+			}
+			wait = backEnd.refdef.time - f->testTime;
+			if ( !f->tested || wait < 0 ) {
+				wait = 1000000;
+			}
+			if ( wait >= TEST_AGAIN && wait > longestWait ) {
+				longest = f;
+				longestWait = wait;
+			}
+		}
+		if ( !longest ) {
+			break;
+		}
+		longest->testNow = qtrue;
+	}
+}
+#endif
+
 /*
 ==================
 RB_TestFlare
@@ -349,6 +407,19 @@ void RB_TestFlare( flare_t *f ) {
 	float			fade;
 	float			screenZ;
 
+#ifdef USE_NATIVE_X11
+	if ( f->testNow ) {
+		backEnd.pc.c_flareTests++;
+		rb_glowsTested++;
+		qglReadPixels( f->windowX, f->windowY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth );
+		screenZ = backEnd.viewParms.projectionMatrix[14] /
+			( ( 2 * depth - 1 ) * backEnd.viewParms.projectionMatrix[11] - backEnd.viewParms.projectionMatrix[10] );
+		f->uncovered = !( -f->eyeZ - -screenZ > 24 );
+		f->tested = qtrue;
+		f->testTime = backEnd.refdef.time;
+	}
+	visible = ( f->flags & 1 ) && f->uncovered;
+#else
 	backEnd.pc.c_flareTests++;
 
 	// doing a readpixels is as good as doing a glFinish(), so
@@ -369,6 +440,7 @@ void RB_TestFlare( flare_t *f ) {
 
 	if ( -f->eyeZ - -screenZ  > 24 )
 		visible = qfalse;
+#endif
 
 	if ( visible ) {
 		if ( !f->visible ) {
@@ -566,6 +638,9 @@ void RB_RenderFlares( void ) {
 
 	// perform z buffer readback on each flare in this view
 	draw = qfalse;
+#ifdef USE_NATIVE_X11
+	RB_ChooseFlares();
+#endif
 	prev = &r_activeFlares;
 	while ( ( f = *prev ) != NULL ) {
 		// throw out any flares that weren't added last frame
@@ -583,6 +658,10 @@ void RB_RenderFlares( void ) {
 			RB_TestFlare( f );
 			if ( f->drawIntensity ) {
 				draw = qtrue;
+#ifdef USE_NATIVE_X11
+			} else if ( f->flags & 1 ) {
+				// keep it, to remember when it was tested
+#endif
 			} else {
 				// this flare has completely faded out, so remove it from the chain
 				*prev = f->next;

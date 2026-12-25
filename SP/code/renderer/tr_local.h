@@ -1227,11 +1227,25 @@ extern cvar_t	*r_bakeMegs;	// texture memory to use for that
 extern cvar_t	*r_bakePage;	// size of those textures: 512 or 1024
 extern cvar_t	*r_bakeDetail;	// how much of the walls' detail to keep at least, 1 = all
 
+extern cvar_t	*r_timeParts;	// where the time for drawing goes, see tr_timing.c
 extern cvar_t	*r_occlude;		// leave out what is hidden behind walls
 extern cvar_t	*r_strips;		// sort triangles into long strips when loading
 
 void R_SortIntoStrips( int *indexes, int numIndexes, int numVerts );
 void R_HideSurfaces( int first );
+
+typedef enum { THING_FRAME, THING_VIEW, THING_WALLS, THING_CURVES, THING_MESHES, THING_DOORS, THING_MODELS, THING_CHARACTERS,
+	THING_GUN, THING_EFFECTS, THING_SKY, THING_GLOWS, THING_DISPLAY, THING_SHOW, THING_REST, THING_COUNT } timing_t;
+typedef enum { WORK_COLLECT, WORK_COLOURS, WORK_SEND, WORK_WAIT, WORK_COUNT } work_t;
+extern int	rb_timing, rb_glowsTested;
+void RB_TimingStart( void );
+void RB_TimingEnd( void );
+void RB_TimeThing( timing_t what );
+void RB_TimeWork( work_t what );
+void RB_TimeSurface( const surfaceType_t *surface, const shader_t *shader );
+void RB_CountBatch( void );
+void RB_CountCorners( int numCorners, int numStrips );
+void R_ReportTiming( void );
 qboolean R_IsOutline( const srfSurfaceFace_t *face );
 qboolean R_ModelHidden( const trRefEntity_t *ent );
 void R_ReportHidden( void );

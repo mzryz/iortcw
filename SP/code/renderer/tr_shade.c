@@ -86,6 +86,12 @@ static void R_DrawStripElements( int numIndexes, const glIndex_t *indexes, void 
 	if ( numIndexes <= 0 ) {
 		return;
 	}
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_TimeWork( WORK_SEND );
+		RB_CountCorners( -c_vertexes, 1 - c_begins );
+	}
+#endif
 
 	qglBegin( GL_TRIANGLE_STRIP );
 
@@ -163,6 +169,12 @@ static void R_DrawStripElements( int numIndexes, const glIndex_t *indexes, void 
 	}
 
 	qglEnd();
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_CountCorners( c_vertexes, c_begins );
+		RB_TimeWork( WORK_COLOURS );
+	}
+#endif
 }
 #endif // USE_OPENGLES
 
@@ -1684,7 +1696,18 @@ void RB_EndSurface( void ) {
 	//
 	// call off to shader specific tess end function
 	//
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_CountBatch();
+		RB_TimeWork( WORK_COLOURS );
+	}
+#endif
 	tess.currentStageIteratorFunc();
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_TimeWork( WORK_COLLECT );
+	}
+#endif
 
 	//
 	// draw debugging stuff

@@ -898,6 +898,11 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	originalTime = backEnd.refdef.floatTime;
 
 	// clear the z buffer, set the modelview, etc
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_TimeThing( THING_VIEW );
+	}
+#endif
 	RB_BeginDrawingView();
 
 	// draw everything
@@ -1066,6 +1071,11 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 		oldNumVerts = tess.numVertexes;
 		oldNumIndex = tess.numIndexes;
 
+#ifdef USE_NATIVE_X11
+		if ( rb_timing && !tess.numIndexes ) {
+			RB_TimeSurface( drawSurf->surface, shader );
+		}
+#endif
 		// add the triangles for this surface
 		rb_surfaceTable[ *drawSurf->surface ]( drawSurf->surface );
 
@@ -1086,6 +1096,11 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 		RB_EndSurface();
 	}
 
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_TimeThing( THING_REST );
+	}
+#endif
 	// go back to the world modelview matrix
 	backEnd.currentEntity = &tr.worldEntity;
 	backEnd.refdef.floatTime = originalTime;
@@ -1105,7 +1120,17 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	RB_ShadowFinish();
 
 	// add light flares on lights that aren't obscured
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_TimeThing( THING_GLOWS );
+	}
+#endif
 	RB_RenderFlares();
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_TimeThing( THING_REST );
+	}
+#endif
 }
 
 
@@ -1124,6 +1149,11 @@ RB_SetGL2D
 ================
 */
 void    RB_SetGL2D( void ) {
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_TimeThing( THING_DISPLAY );
+	}
+#endif
 	backEnd.projection2D = qtrue;
 
 	// set 2D virtual screen size
@@ -1484,6 +1514,11 @@ const void  *RB_DrawBuffer( const void *data ) {
 
 	cmd = (const drawBufferCommand_t *)data;
 
+#ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_TimeThing( THING_FRAME );
+	}
+#endif
 #ifndef USE_OPENGLES
 	qglDrawBuffer( cmd->buffer );
 #endif
@@ -1675,6 +1710,9 @@ const void  *RB_SwapBuffers( const void *data ) {
 	GLimp_LogComment( "***************** RB_SwapBuffers *****************\n\n\n" );
 
 #ifdef USE_NATIVE_X11
+	if ( rb_timing ) {
+		RB_TimeThing( THING_SHOW );
+	}
 	RB_ShowFrame();
 #else
 	GLimp_EndFrame();
@@ -1699,6 +1737,9 @@ void RB_ExecuteRenderCommands( const void *data ) {
 	int t1, t2;
 
 	t1 = ri.Milliseconds();
+#ifdef USE_NATIVE_X11
+	RB_TimingStart();
+#endif
 
 	while ( 1 ) {
 		data = PADP(data, RENDER_COMMAND_ALIGN);
@@ -1748,6 +1789,9 @@ void RB_ExecuteRenderCommands( const void *data ) {
 			break;
 		case RC_END_OF_LIST:
 		default:
+#ifdef USE_NATIVE_X11
+			RB_TimingEnd();
+#endif
 			// stop rendering
 			t2 = ri.Milliseconds();
 			backEnd.pc.msec = t2 - t1;

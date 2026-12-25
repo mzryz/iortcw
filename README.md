@@ -170,6 +170,8 @@ was 32. The main part, from the loading screen on, went from 22 seconds to 10. T
 - The enemies' code reset 2,048 records several times for each step of the game, but only used a few.
 - Fog and other drawing settings are only sent to the graphics card when they change.
 - Hidden parts of cloudy skies aren't drawn.
+- To see whether a lamp's glow is hidden, the game reads a point back from the graphics card, which has to finish
+  everything else first. That now happens five times a second for each lamp instead of in every frame.
 
 ### What didn't help
 
@@ -240,7 +242,7 @@ These lower the quality a little to make things faster, and are what the speeds 
 | `play` | Starts the game. Anything you add is passed on, such as `./play +spmap escape2` |
 | `first` | The same, straight into the first level |
 | `record` | The same, and records a demo of it until you quit |
-| `bench` | Builds, then measures the speed of two scenes. `./bench full` runs all of them, `./bench forest` only that one, `./bench mine` your newest recording, and `./bench load` times loading the first level |
+| `bench` | Builds, then measures the speed of two scenes. `./bench full` runs all of them, `./bench forest` only that one, `./bench mine` your newest recording, `./bench load` times loading the first level, and `./bench parts` shows what the drawing time goes on |
 
 - **The logs say where the time goes.** When you quit, `play.log` shows how long drawing took, how even the
   frames were, what was left out, and how the first processor spent its time.

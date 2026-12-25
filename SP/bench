@@ -5,6 +5,7 @@
 #	./bench full		everything below
 #	./bench forest steps	only these: cell escape2 village1 forest shown steps pictures
 #	./bench mine		the newest demo from ./record, with and without sorted triangles
+#	./bench parts		what the time for drawing goes on, with the newest demo from ./record
 #	./bench load		how long the first level takes to load, and why
 cd `dirname $0` || exit 1
 umask 022
@@ -84,6 +85,18 @@ for what in "$@"; do
 		unset IORTCW_PROFILE
 		run mine-unsorted $MINE +set r_smp 1 +set r_strips 0
 		LOGS="$LOGS $OUT/mine-now.log $OUT/mine-unsorted.log"
+		;;
+	parts)
+		# the second run waits for the graphics card after each part, so it's slower
+		MINE=`ls -t home/main/demos/*.dm_50 2>/dev/null | head -1 | sed 's/.*demos.//; s/.dm_50$//'`
+		unset IORTCW_PROFILE
+		# and the third leaves out the glow around lamps
+		for how in 1 2 3; do
+			set -- +set r_timeParts $how
+			[ $how = 3 ] && set -- +set r_timeParts 1 +set r_flares 0
+			run parts-$how ${MINE:-escape2} +set r_smp 1 "$@"
+			sed -n '/part by part/,/Lamp glows looked/p' $OUT/parts-$how.log | tr -d '\010'
+		done
 		;;
 	load)
 		# twice, as the second time the files are still in memory
