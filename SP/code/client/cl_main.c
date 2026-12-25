@@ -2843,7 +2843,7 @@ void CL_PacketEvent( netadr_t from, msg_t *msg ) {
 	clc.serverMessageSequence = LittleLong( *(int *)msg->data );
 
 	clc.lastPacketTime = cls.realtime;
-	CL_ParseServerMessage( msg );
+	COM_PART( PART_READING, CL_ParseServerMessage( msg ) );
 
 	//
 	// we don't know if it is ok to save a demo message until
@@ -3058,7 +3058,7 @@ void CL_Frame( int msec ) {
 	SCR_UpdateScreen();
 
 	// update audio
-	S_Update();
+	COM_PART( PART_SOUND, S_Update() );
 
 #ifdef USE_VOIP
 	CL_CaptureVoip();

@@ -6,6 +6,7 @@
 #	./bench forest steps	only these: cell escape2 village1 forest shown steps pictures
 #	./bench mine		the newest demo from ./record, with and without sorted triangles
 #	./bench parts		what the time for drawing goes on, with the newest demo from ./record
+#	./bench game		plays what you did in ./timed again, with the enemies thinking
 #	./bench load		how long the first level takes to load, and why
 cd `dirname $0` || exit 1
 umask 022
@@ -37,6 +38,11 @@ run() {
 			+set cl_quickStart 1 +set cl_quickStartAction "wait 1000; quit" +spmap escape1
 	elif [ $demo = escape1 ]; then
 		set -- "$@" +set timedemo 0 +set cl_quickStart 1 +set cl_quickStartAction "wait 20; quit" +spmap escape1
+	# the game that ./timed kept, with the server and the enemies
+	elif [ $demo = game ]; then
+		cp home/main/input.dat $home/main/input.dat
+		[ -f home/main/input.cfg ] && cp home/main/input.cfg $home/main/wolfconfig.cfg
+		set -- "$@" +set timedemo 0 +set com_input replay +set cl_quickStart 1 +spmap escape1
 	# "steps" is the same without drawing, and with a step of the game in every frame
 	elif [ $demo = steps ]; then
 		set -- "$@" +set timedemo 0 +set cl_quickStart 1 \
@@ -97,6 +103,21 @@ for what in "$@"; do
 			run parts-$how ${MINE:-escape2} +set r_smp 1 +set r_flares 1 +set r_layers 1 "$@"
 			sed -n '/part by part/,/Lamp glows looked/p' $OUT/parts-$how.log | tr -d '\010'
 		done
+		;;
+	game)
+		if [ ! -f home/main/input.dat ]; then
+			echo "game: play with ./timed first"
+			continue
+		fi
+		# the second time counts every call of the game modules, which takes longer, and
+		# notes which functions use the time
+		unset IORTCW_PROFILE
+		run game-1 game +set r_smp 1 +set com_timeParts 1
+		IORTCW_PROFILE=$OUT/game.prof
+		export IORTCW_PROFILE
+		run game-2 game +set r_smp 1 +set com_timeParts 2
+		tr -d '\010' < $OUT/game-1.log | sed -n '/part by part/,/^.*Everything/p'
+		egrep "Input:|Main thread:|Render thread:|Game:" $OUT/game-1.log $OUT/game-2.log | tr -d '\010' | sed 's/.*bench-results.//'
 		;;
 	load)
 		# twice, as the second time the files are still in memory

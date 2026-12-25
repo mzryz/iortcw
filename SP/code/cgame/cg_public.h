@@ -280,3 +280,8 @@ typedef enum {
 } cgameExport_t;
 
 //----------------------------------------------
+
+#ifdef USE_NATIVE_X11
+// returns the address of a counter that goes up when any cvar changes
+#define CG_CVAR_CHANGES	990
+#endif

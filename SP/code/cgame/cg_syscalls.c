@@ -69,6 +69,22 @@ void    trap_Cvar_Update( vmCvar_t *vmCvar ) {
 	syscall( CG_CVAR_UPDATE, vmCvar );
 }
 
+#ifdef USE_NATIVE_X11
+// true if any cvar has changed since "seen", the first time too
+qboolean trap_Cvar_Changed( int *seen ) {
+	static const int	*changes;
+
+	if ( !changes ) {
+		changes = (const int *)syscall( CG_CVAR_CHANGES );
+	}
+	if ( *seen == *changes ) {
+		return qfalse;
+	}
+	*seen = *changes;
+	return qtrue;
+}
+#endif
+
 void    trap_Cvar_Set( const char *var_name, const char *value ) {
 	syscall( CG_CVAR_SET, var_name, value );
 }

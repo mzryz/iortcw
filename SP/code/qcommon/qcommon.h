@@ -609,6 +609,7 @@ void    Cvar_Restart_f( void );
 void Cvar_CompleteCvarName( char *args, int argNum );
 
 extern int cvar_modifiedFlags;
+extern int cvar_changes;
 // whenever a cvar is modifed, its flags will be OR'd into this, so
 // a single check can determine if any CVAR_USERINFO, CVAR_SERVERINFO,
 // etc, variables have been modified since the last check.  The bit
@@ -1093,6 +1094,33 @@ void SV_Init( void );
 void SV_Shutdown( char *finalmsg );
 void SV_Frame( int msec );
 void SV_PacketEvent( netadr_t from, msg_t *msg );
+
+#ifdef USE_NATIVE_X11
+// where the main thread's time goes, with com_timeParts
+typedef enum {
+	PART_REST, PART_WAITING, PART_THINKING, PART_STEP, PART_MOVING, PART_TRACES, PART_PATHS, PART_BOTFRAME,
+	PART_SENDING, PART_PACKING, PART_READING, PART_CGAME, PART_SCENE, PART_ENDFRAME, PART_SOUND, PART_COUNT
+} mainPart_t;
+
+extern int com_inputLog;
+playerState_t *SV_LocalPlayer( void );
+
+extern int com_timingParts;
+void Com_CallTimed( int vm, int call, double msec );	// com_timeParts 2: calls by the game (0) and client game (1)
+double Com_Msec( void );
+mainPart_t Com_Part( mainPart_t part );		// returns the part until now
+#define COM_PART( part, what ) do { \
+		if ( com_timingParts ) { \
+			mainPart_t before = Com_Part( part ); \
+			what; \
+			Com_Part( before ); \
+		} else { \
+			what; \
+		} \
+	} while ( 0 )
+#else
+#define COM_PART( part, what ) do { what; } while ( 0 )
+#endif
 int SV_FrameMsec(void);
 qboolean SV_GameCommand( void );
 

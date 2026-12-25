@@ -1566,6 +1566,9 @@ typedef struct {
 	int numInlineModels;
 	qhandle_t inlineDrawModel[MAX_MODELS];
 	vec3_t inlineModelMidpoints[MAX_MODELS];
+#ifdef USE_NATIVE_X11
+	vec3_t inlineModelBounds[MAX_MODELS][2];
+#endif
 
 	clientInfo_t clientinfo[MAX_CLIENTS];
 
@@ -2237,6 +2240,9 @@ int         trap_Milliseconds( void );
 // console variable interaction
 void        trap_Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags );
 void        trap_Cvar_Update( vmCvar_t *vmCvar );
+#ifdef USE_NATIVE_X11
+qboolean    trap_Cvar_Changed( int *seen );
+#endif
 void        trap_Cvar_Set( const char *var_name, const char *value );
 void        trap_Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize );
 

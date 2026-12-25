@@ -569,8 +569,6 @@ qboolean G_Script_ScriptRun( gentity_t *ent ) {
 	//if (!g_scripts.integer)
 	//	return qtrue;
 
-	trap_Cvar_Update( &g_scriptDebug );
-
 	if ( !ent->scriptEvents ) {
 		ent->scriptStatus.scriptEventIndex = -1;
 		return qtrue;
@@ -596,6 +594,8 @@ qboolean G_Script_ScriptRun( gentity_t *ent ) {
 		ent->scriptStatus.scriptEventIndex = -1;
 		return qtrue;
 	}
+	// only entities that have something to do get here
+	trap_Cvar_Update( &g_scriptDebug );
 	//
 	// show debugging info
 	if ( g_scriptDebug.integer && ent->scriptStatus.scriptStackChangeTime == level.time ) {

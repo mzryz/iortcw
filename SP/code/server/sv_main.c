@@ -1123,7 +1123,9 @@ void SV_Frame( int msec ) {
 
 	sv.timeResidual += msec;
 
-	if (!com_dedicated->integer) SV_BotFrame (sv.time + sv.timeResidual);
+	if (!com_dedicated->integer) {
+		COM_PART( PART_BOTFRAME, SV_BotFrame (sv.time + sv.timeResidual) );
+	}
 
 	// if time is about to hit the 32nd bit, kick all clients
 	// and clear sv.time, rather
@@ -1180,7 +1182,7 @@ void SV_Frame( int msec ) {
 #endif
 
 		// let everything in the world think and move
-		VM_Call( gvm, GAME_RUN_FRAME, sv.time );
+		COM_PART( PART_STEP, VM_Call( gvm, GAME_RUN_FRAME, sv.time ) );
 	}
 
 	if ( com_speeds->integer ) {
@@ -1191,7 +1193,7 @@ void SV_Frame( int msec ) {
 	SV_CheckTimeouts();
 
 	// send messages back to the clients
-	SV_SendClientMessages();
+	COM_PART( PART_SENDING, SV_SendClientMessages() );
 
 	// send a heartbeat to the master if needed
 	SV_MasterHeartbeat(HEARTBEAT_FOR_MASTER);
@@ -1214,6 +1216,11 @@ int SV_RateMsec(client_t *client)
 	int rate, rateMsec;
 	int messageSize;
 	
+#ifdef USE_NATIVE_X11
+	if ( com_inputLog ) {
+		return 0;
+	}
+#endif
 	messageSize = client->netchan.lastSentSize;
 	rate = client->rate;
 
@@ -1263,6 +1270,19 @@ int SV_SendQueuedPackets()
 	int dlStart, deltaT, delayT;
 	static int dlNextRound = 0;
 	int timeVal = INT_MAX;
+
+#ifdef USE_NATIVE_X11
+	if ( com_inputLog ) {		// a few in every frame, to not depend on the clock
+		static int	lastFrame;
+
+		if ( lastFrame != com_frameTime ) {
+			lastFrame = com_frameTime;
+			for ( numBlocks = 0 ; numBlocks < 8 && SV_SendQueuedMessages() == 0 ; numBlocks++ ) {
+			}
+		}
+		return INT_MAX;
+	}
+#endif
 
 	// Send out fragmented packets now that we're idle
 	delayT = SV_SendQueuedMessages();

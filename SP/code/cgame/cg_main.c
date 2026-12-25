@@ -537,6 +537,13 @@ CG_UpdateCvars
 void CG_UpdateCvars( void ) {
 	int i;
 	cvarTable_t *cv;
+#ifdef USE_NATIVE_X11
+	static int seen = -1;
+
+	if ( !trap_Cvar_Changed( &seen ) ) {
+		return;
+	}
+#endif
 
 	for ( i = 0, cv = cvarTable ; i < cvarTableSize ; i++, cv++ ) {
 		trap_Cvar_Update( cv->vmCvar );
@@ -1477,6 +1484,10 @@ static void CG_RegisterGraphics( void ) {
 		Com_sprintf( name, sizeof( name ), "*%i", i );
 		cgs.inlineDrawModel[i] = trap_R_RegisterModel( name );
 		trap_R_ModelBounds( cgs.inlineDrawModel[i], mins, maxs );
+#ifdef USE_NATIVE_X11
+		VectorCopy( mins, cgs.inlineModelBounds[i][0] );
+		VectorCopy( maxs, cgs.inlineModelBounds[i][1] );
+#endif
 		for ( j = 0 ; j < 3 ; j++ ) {
 			cgs.inlineModelMidpoints[i][j] = mins[j] + 0.5 * ( maxs[j] - mins[j] );
 		}

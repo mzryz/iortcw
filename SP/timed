@@ -1,0 +1,11 @@
+#!/bin/ksh
+# Like ./first, and keeps everything you do, so that "./bench game" can play the
+# very same game again without anyone touching the mouse.  Quit when done.
+cd `dirname $0` || exit 1
+mkdir -p home/main
+rm -f home/main/input.dat home/main/input.cfg
+# with the same keys and settings
+[ -f home/main/wolfconfig.cfg ] && cp home/main/wolfconfig.cfg home/main/input.cfg
+./first "$@" +set com_input record
+chmod a+r home/main/input.*
+grep "Input:" play.log | tr -d '\010'

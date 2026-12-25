@@ -42,6 +42,51 @@ static centity_t   *cg_solidEntities[MAX_ENTITIES_IN_SNAPSHOT];
 static int cg_numTriggerEntities;
 static centity_t   *cg_triggerEntities[MAX_ENTITIES_IN_SNAPSHOT];
 
+#ifdef USE_NATIVE_X11
+// Where the doors and other moving parts of the level are, to not trace against those out of
+// reach.  The same for all traces of a frame, usually.
+typedef struct {
+	int			time;
+	qboolean	rotated;
+	vec3_t		origin, angles;
+	vec3_t		mins, maxs;			// absolute, any rotation fits in
+} solidPlace_t;
+
+static solidPlace_t	cg_solidPlaces[MAX_ENTITIES_IN_SNAPSHOT];
+
+static qboolean CG_BoundsOfModel( int modelindex, const vec3_t origin, const vec3_t angles, vec3_t mins, vec3_t maxs ) {
+	qboolean	rotated = angles[0] || angles[1] || angles[2];
+	int			i;
+
+	VectorCopy( cgs.inlineModelBounds[modelindex][0], mins );
+	VectorCopy( cgs.inlineModelBounds[modelindex][1], maxs );
+	if ( rotated ) {
+		float radius = RadiusFromBounds( mins, maxs );
+
+		VectorSet( mins, -radius, -radius, -radius );
+		VectorSet( maxs, radius, radius, radius );
+	}
+	for ( i = 0 ; i < 3 ; i++ ) {		// a bit more, for rounding and for the edges of brushes
+		mins[i] += origin[i] - 4;
+		maxs[i] += origin[i] + 4;
+	}
+	return rotated;
+}
+
+static const solidPlace_t *CG_SolidPlace( int num ) {
+	solidPlace_t	*place = &cg_solidPlaces[num];
+	entityState_t	*ent = &cg_solidEntities[num]->currentState;
+
+	if ( place->time != cg.physicsTime ) {
+		place->time = cg.physicsTime;
+		BG_EvaluateTrajectory( &ent->apos, cg.physicsTime, place->angles );
+		BG_EvaluateTrajectory( &ent->pos, cg.physicsTime, place->origin );
+		place->rotated = CG_BoundsOfModel( ent->modelindex, place->origin, place->angles, place->mins, place->maxs );
+	}
+	return place;
+}
+#endif
+
 /*
 ====================
 CG_BuildSolidList
@@ -82,6 +127,9 @@ void CG_BuildSolidList( void ) {
 		}
 
 		if ( cent->nextState.solid ) {
+#ifdef USE_NATIVE_X11
+			cg_solidPlaces[cg_numSolidEntities].time = -1;
+#endif
 			cg_solidEntities[cg_numSolidEntities] = cent;
 			cg_numSolidEntities++;
 			continue;
@@ -104,6 +152,18 @@ static void CG_ClipMoveToEntities( const vec3_t start, const vec3_t mins, const 
 	vec3_t bmins, bmaxs;
 	vec3_t origin, angles;
 	centity_t   *cent;
+#ifdef USE_NATIVE_X11
+	vec3_t moveMins, moveMaxs;		// everything that the move can touch
+	float size = 0;
+
+	for ( i = 0 ; i < 3 ; i++ ) {
+		float low = mins ? mins[i] : 0, high = maxs ? maxs[i] : 0;
+
+		moveMins[i] = MIN( start[i], end[i] ) + low - 1;
+		moveMaxs[i] = MAX( start[i], end[i] ) + high + 1;
+		size += fabs( low ) + fabs( high );		// more than the box can stick out of something rotated
+	}
+#endif
 
 	for ( i = 0 ; i < cg_numSolidEntities ; i++ ) {
 		cent = cg_solidEntities[ i ];
@@ -120,10 +180,24 @@ static void CG_ClipMoveToEntities( const vec3_t start, const vec3_t mins, const 
 
 		if ( ent->solid == SOLID_BMODEL ) {
 			// special value for bmodel
+#ifdef USE_NATIVE_X11
+			const solidPlace_t	*place = CG_SolidPlace( i );
+			float				extra = place->rotated ? size : 0;
+
+			if ( moveMins[0] - extra > place->maxs[0] || moveMaxs[0] + extra < place->mins[0]
+				 || moveMins[1] - extra > place->maxs[1] || moveMaxs[1] + extra < place->mins[1]
+				 || moveMins[2] - extra > place->maxs[2] || moveMaxs[2] + extra < place->mins[2] ) {
+				continue;
+			}
+			cmodel = trap_CM_InlineModel( ent->modelindex );
+			VectorCopy( place->angles, angles );
+			VectorCopy( place->origin, origin );
+#else
 			cmodel = trap_CM_InlineModel( ent->modelindex );
 //			VectorCopy( cent->lerpAngles, angles );
 			BG_EvaluateTrajectory( &cent->currentState.apos, cg.physicsTime, angles );
 			BG_EvaluateTrajectory( &cent->currentState.pos, cg.physicsTime, origin );
+#endif
 		} else {
 			// encoded bbox
 			x = ( ent->solid & 255 );
@@ -134,6 +208,14 @@ static void CG_ClipMoveToEntities( const vec3_t start, const vec3_t mins, const 
 			bmaxs[0] = bmaxs[1] = x;
 			bmins[2] = -zd;
 			bmaxs[2] = zu;
+
+#ifdef USE_NATIVE_X11
+			if ( moveMins[0] > cent->lerpOrigin[0] + x + 1 || moveMaxs[0] < cent->lerpOrigin[0] - x - 1
+				 || moveMins[1] > cent->lerpOrigin[1] + x + 1 || moveMaxs[1] < cent->lerpOrigin[1] - x - 1
+				 || moveMins[2] > cent->lerpOrigin[2] + zu + 1 || moveMaxs[2] < cent->lerpOrigin[2] - zd - 1 ) {
+				continue;
+			}
+#endif
 
 			// MrE: use bbox or capsule
 			if ( ent->eFlags & EF_CAPSULE ) {
@@ -225,6 +307,18 @@ int     CG_PointContents( const vec3_t point, int passEntityNum ) {
 		if ( ent->solid != SOLID_BMODEL ) { // special value for bmodel
 			continue;
 		}
+
+#ifdef USE_NATIVE_X11
+		{
+			vec3_t mins, maxs;
+
+			CG_BoundsOfModel( ent->modelindex, cent->lerpOrigin, cent->lerpAngles, mins, maxs );
+			if ( point[0] < mins[0] || point[0] > maxs[0] || point[1] < mins[1] || point[1] > maxs[1]
+				 || point[2] < mins[2] || point[2] > maxs[2] ) {
+				continue;
+			}
+		}
+#endif
 
 		cmodel = trap_CM_InlineModel( ent->modelindex );
 		if ( !cmodel ) {

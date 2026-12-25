@@ -749,7 +749,7 @@ void SV_SendClientSnapshot( client_t *client ) {
 
 	// send over all the relevant entityState_t
 	// and the playerState_t
-	SV_WriteSnapshotToClient( client, &msg );
+	COM_PART( PART_PACKING, SV_WriteSnapshotToClient( client, &msg ) );
 
 #ifdef USE_VOIP
 	SV_WriteVoipToClient( client, &msg );

@@ -1021,6 +1021,13 @@ void G_UpdateCvars( void ) {
 	int i;
 	cvarTable_t *cv;
 	qboolean remapped = qfalse;
+#ifdef USE_NATIVE_X11
+	static int seen = -1;
+
+	if ( !trap_Cvar_Changed( &seen ) ) {
+		return;
+	}
+#endif
 
 	for ( i = 0, cv = gameCvarTable ; i < gameCvarTableSize ; i++, cv++ ) {
 		if ( cv->vmCvar ) {

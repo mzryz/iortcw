@@ -588,9 +588,9 @@ void SCR_UpdateScreen( void ) {
 		}
 
 		if ( com_speeds->integer ) {
-			re.EndFrame( &time_frontend, &time_backend );
+			COM_PART( PART_ENDFRAME, re.EndFrame( &time_frontend, &time_backend ) );
 		} else {
-			re.EndFrame( NULL, NULL );
+			COM_PART( PART_ENDFRAME, re.EndFrame( NULL, NULL ) );
 		}
 	}
 

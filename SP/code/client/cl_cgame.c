@@ -425,7 +425,25 @@ CL_CgameSystemCalls
 The cgame module is making a system call
 ====================
 */
+#ifdef USE_NATIVE_X11
+static intptr_t CL_CgameSystemCall( intptr_t *args );
+
 intptr_t CL_CgameSystemCalls( intptr_t *args ) {
+	if ( com_timingParts == 2 ) {
+		int			call = args[0];
+		double		start = Com_Msec();
+		intptr_t	result = CL_CgameSystemCall( args );
+
+		Com_CallTimed( 1, call, Com_Msec() - start );
+		return result;
+	}
+	return CL_CgameSystemCall( args );
+}
+
+static intptr_t CL_CgameSystemCall( intptr_t *args ) {
+#else
+intptr_t CL_CgameSystemCalls( intptr_t *args ) {
+#endif
 	switch ( args[0] ) {
 	case CG_PRINT:
 		Com_Printf( "%s", (const char*)VMA(1) );
@@ -438,6 +456,10 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	case CG_CVAR_REGISTER:
 		Cvar_Register( VMA( 1 ), VMA( 2 ), VMA( 3 ), args[4] );
 		return 0;
+#ifdef USE_NATIVE_X11
+	case CG_CVAR_CHANGES:
+		return (intptr_t)&cvar_changes;
+#endif
 	case CG_CVAR_UPDATE:
 		Cvar_Update( VMA( 1 ) );
 		return 0;
@@ -631,7 +653,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		re.SetFog( args[1], args[2], args[3], VMF( 4 ), VMF( 5 ), VMF( 6 ), VMF( 7 ) );
 		return 0;
 	case CG_R_RENDERSCENE:
-		re.RenderScene( VMA( 1 ) );
+		COM_PART( PART_SCENE, re.RenderScene( VMA( 1 ) ) );
 		return 0;
 	case CG_R_SETCOLOR:
 		re.SetColor( VMA( 1 ) );
@@ -1062,7 +1084,7 @@ CL_CGameRendering
 =====================
 */
 void CL_CGameRendering( stereoFrame_t stereo ) {
-	VM_Call( cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying );
+	COM_PART( PART_CGAME, VM_Call( cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying ) );
 	VM_Debug( 0 );
 }
 

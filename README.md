@@ -175,6 +175,15 @@ for walls. In the torture room it saves about 0.5 ms a frame.
 The original game also marked every wall as lit by a moving light, even without any lights, which kept walls from
 being drawn together. The code is in [`tr_layers.c`](SP/code/renderer/tr_layers.c).
 
+### Less work for nothing in every frame
+
+- The game and its display code asked for all their settings again in every step and frame, about 520 times a frame.
+  Now they only look when a setting has changed.
+- To predict your movement, the display code tested every move against every door and person around. Now it skips
+  those that are out of reach.
+
+In a replay of the first level, with a fight, this saves 0.6 to 1.1 ms of the main processor's work a frame.
+
 ### Smaller things
 
 - The enemies' code reset 2,048 records several times for each step of the game, but only used a few.
@@ -253,10 +262,14 @@ These lower the quality a little to make things faster, and are what the speeds 
 | `play` | Starts the game. Anything you add is passed on, such as `./play +spmap escape2` |
 | `first` | The same, straight into the first level |
 | `record` | The same, and records a demo of it until you quit |
-| `bench` | Builds, then measures the speed of two scenes. `./bench full` runs all of them, `./bench forest` only that one, `./bench mine` your newest recording, `./bench load` times loading the first level, and `./bench parts` shows what the drawing time goes on |
+| `timed` | Like `first`, and keeps everything you do, for `./bench game` |
+| `bench` | Builds, then measures the speed of two scenes. `./bench full` runs all of them, `./bench forest` only that one, `./bench mine` your newest recording, `./bench load` times loading the first level, `./bench parts` shows what the drawing time goes on, and `./bench game` plays your last `./timed` again, enemies and all, and shows what the main processor does |
 
 - **The logs say where the time goes.** When you quit, `play.log` shows how long drawing took, how even the
   frames were, what was left out, and how the first processor spent its time.
+- **A game can be replayed exactly**, with `+set com_input record` and later `replay`. Demos only show what was seen,
+  but this runs the server and the enemies too. It says at the end whether everything went as recorded, so it's also
+  a good check that a change to the game's logic changes nothing else.
 - **There's a small profiler**, for finding slow functions. Set `IORTCW_PROFILE` to a file name; `bench` does this. With
   `IORTCW_PROFILE_LOADING` set as well, it covers starting and loading instead of play.
 - **The IRIX code** is in `SP/code/irix`, and the drawing thread in `SP/code/renderer/tr_smp.c`.

@@ -52,6 +52,19 @@ sharedEntity_t *SV_GentityNum( int num ) {
 	return ent;
 }
 
+#ifdef USE_NATIVE_X11
+// for com_input
+playerState_t *SV_LocalPlayer( void ) {
+	return sv.gameClients ? SV_GameClientNum( 0 ) : NULL;
+}
+
+static int SV_RandomSeed( void ) {
+	return com_inputLog ? 12345 : Com_Milliseconds();
+}
+#else
+#define SV_RandomSeed Com_Milliseconds
+#endif
+
 playerState_t *SV_GameClientNum( int num ) {
 	playerState_t   *ps;
 
@@ -297,7 +310,50 @@ SV_GameSystemCalls
 The module is making a system call
 ====================
 */
+#ifdef USE_NATIVE_X11
+static intptr_t SV_GameSystemCall( intptr_t *args );
+
 intptr_t SV_GameSystemCalls( intptr_t *args ) {
+	intptr_t	result;
+	mainPart_t	part, before;
+
+	if ( !com_timingParts ) {
+		return SV_GameSystemCall( args );
+	}
+	if ( com_timingParts == 2 ) {
+		int		call = args[0];
+		double	start = Com_Msec();
+
+		result = SV_GameSystemCall( args );
+		Com_CallTimed( 0, call, Com_Msec() - start );
+		return result;
+	}
+	switch ( args[0] ) {
+	case G_TRACE:
+	case G_TRACECAPSULE:
+	case G_IN_PVS:
+	case G_ENTITIES_IN_BOX:
+		part = PART_TRACES;
+		break;
+	case BOTLIB_USER_COMMAND:
+		part = PART_MOVING;
+		break;
+	default:
+		if ( args[0] < BOTLIB_SETUP ) {
+			return SV_GameSystemCall( args );
+		}
+		part = PART_PATHS;
+	}
+	before = Com_Part( part );
+	result = SV_GameSystemCall( args );
+	Com_Part( before );
+	return result;
+}
+
+static intptr_t SV_GameSystemCall( intptr_t *args ) {
+#else
+intptr_t SV_GameSystemCalls( intptr_t *args ) {
+#endif
 	switch ( args[0] ) {
 	case G_PRINT:
 		Com_Printf( "%s", (const char*)VMA(1) );
@@ -313,6 +369,10 @@ intptr_t SV_GameSystemCalls( intptr_t *args ) {
 	case G_CVAR_REGISTER:
 		Cvar_Register( VMA( 1 ), VMA( 2 ), VMA( 3 ), args[4] );
 		return 0;
+#ifdef USE_NATIVE_X11
+	case G_CVAR_CHANGES:
+		return (intptr_t)&cvar_changes;
+#endif
 	case G_CVAR_UPDATE:
 		Cvar_Update( VMA( 1 ) );
 		return 0;
@@ -932,7 +992,7 @@ static void SV_InitGameVM( qboolean restart ) {
 
 	// use the current msec count for a random seed
 	// init for this gamestate
-	VM_Call (gvm, GAME_INIT, sv.time, Com_Milliseconds(), restart);
+	VM_Call (gvm, GAME_INIT, sv.time, SV_RandomSeed(), restart);
 }
 
 

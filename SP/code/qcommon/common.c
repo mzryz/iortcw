@@ -1525,6 +1525,10 @@ EVENT LOOP
 #define MAX_QUEUED_EVENTS  256
 #define MASK_QUEUED_EVENTS ( MAX_QUEUED_EVENTS - 1 )
 
+#ifdef USE_NATIVE_X11
+extern int com_inputLog;
+#endif
+
 static sysEvent_t  eventQueue[ MAX_QUEUED_EVENTS ];
 static int         eventHead = 0;
 static int         eventTail = 0;
@@ -1541,6 +1545,15 @@ be freed by the game later.
 void Com_QueueEvent( int time, sysEventType_t type, int value, int value2, int ptrLength, void *ptr )
 {
 	sysEvent_t  *ev;
+
+#ifdef USE_NATIVE_X11
+	if ( com_inputLog == 2 ) {		// the recording has it all
+		if ( ptr ) {
+			Z_Free( ptr );
+		}
+		return;
+	}
+#endif
 
 	// combine mouse movement with previous mouse event
 	if ( type == SE_MOUSE && eventHead != eventTail )
@@ -1747,7 +1760,7 @@ void Com_RunAndTimeServerPacket( netadr_t *evFrom, msg_t *buf ) {
 		t1 = Sys_Milliseconds();
 	}
 
-	SV_PacketEvent( *evFrom, buf );
+	COM_PART( PART_THINKING, SV_PacketEvent( *evFrom, buf ) );
 
 	if ( com_speeds->integer ) {
 		t2 = Sys_Milliseconds();
@@ -1757,6 +1770,135 @@ void Com_RunAndTimeServerPacket( netadr_t *evFrom, msg_t *buf ) {
 		}
 	}
 }
+
+#ifdef USE_NATIVE_X11
+/*
+Keeps what the player does, and the length of every frame, to play the same game again.
+Unlike demos this runs the server and the enemies too.
+
+com_input "record" or "replay" on the command line, the file is main/input.dat.  The
+player's position is kept as well, which shows if the game went differently.
+*/
+#define INPUT_VERSION	1
+
+int com_inputLog;			// 1 recording, 2 replaying
+static fileHandle_t inputFile;
+static int inputFrames, inputStrayed, inputStart;
+static byte *inputData;			// replaying: all of it, as loading a level closes files
+static int inputSize, inputPos;
+
+typedef struct {
+	int		type, time, value, value2;
+} inputEvent_t;
+
+static void Com_InitInputLog( void ) {
+	char	*how = Cvar_Get( "com_input", "", CVAR_INIT )->string;
+	int		version = LittleLong( INPUT_VERSION );
+
+	if ( !Q_stricmp( how, "record" ) ) {
+		inputFile = FS_FOpenFileWrite( "input.dat" );
+		if ( inputFile ) {
+			FS_Write( &version, sizeof( version ), inputFile );
+			com_inputLog = 1;
+		}
+	} else if ( !Q_stricmp( how, "replay" ) ) {
+		inputSize = FS_SV_FOpenFileRead( va( "%s/input.dat", FS_GetCurrentGameDir() ), &inputFile );
+		if ( inputFile ) {
+			inputData = malloc( inputSize + 1 );
+			if ( !inputData || FS_Read( inputData, inputSize, inputFile ) != inputSize ) {
+				inputSize = 0;
+			}
+			FS_FCloseFile( inputFile );
+			inputFile = 0;
+		}
+		inputPos = sizeof( version );
+		if ( inputSize > inputPos ) {
+			Com_Memcpy( &version, inputData, sizeof( version ) );
+		}
+		if ( inputSize <= inputPos || LittleLong( version ) != INPUT_VERSION ) {
+			Com_Error( ERR_FATAL, "No main/input.dat to replay" );
+		}
+		com_inputLog = 2;
+	}
+	inputStart = Sys_Milliseconds();
+}
+
+// the same random numbers each time
+static void Com_InputSeed( void ) {
+	if ( com_inputLog ) {
+		unsigned int	seed = ( inputFrames + 1 ) * 2654435761u;
+
+		srand( ( seed ^ ( seed >> 15 ) ) & 0x7fffffff );
+	}
+}
+
+static void Com_ReportInput( void ) {
+	if ( com_inputLog == 2 ) {
+		float seconds = ( Sys_Milliseconds() - inputStart ) / 1000.0f;
+
+		Com_Printf( "Input: replayed %d frames in %.1f seconds\n", inputFrames, seconds );
+		if ( inputStrayed ) {
+			Com_Printf( "Input: the game went differently from frame %d on\n", inputStrayed );
+		} else {
+			Com_Printf( "Input: the game went exactly as recorded\n" );
+		}
+	} else if ( com_inputLog ) {
+		Com_Printf( "Input: recorded %d frames\n", inputFrames );
+	}
+	if ( inputFile ) {
+		FS_FCloseFile( inputFile );
+		inputFile = 0;
+	}
+	com_inputLog = 0;
+}
+
+// something that changes with where the player is, looks, and how healthy they are
+static int Com_InputCheck( void ) {
+	playerState_t	*ps;
+	int				check;
+
+	if ( !com_sv_running->integer || !( ps = SV_LocalPlayer() ) ) {
+		return 0;
+	}
+	check = (int)( ps->origin[0] * 8 ) * 31 + (int)( ps->origin[1] * 8 ) * 1009 + (int)( ps->origin[2] * 8 ) * 65537;
+	return check + ps->stats[0] * 7 + ps->weapon;
+}
+
+static sysEvent_t Com_GetInput( void ) {
+	sysEvent_t		ev;
+	inputEvent_t	in;
+
+	if ( com_inputLog == 1 ) {
+		ev = Com_GetEvent();
+		if ( ev.evType == SE_CONSOLE ) {
+			return ev;
+		}
+		in.type = LittleLong( ev.evType );
+		in.time = LittleLong( ev.evTime );
+		in.value = LittleLong( ev.evType == SE_NONE ? Com_InputCheck() : ev.evValue );
+		in.value2 = LittleLong( ev.evValue2 );
+		FS_Write( &in, sizeof( in ), inputFile );
+	} else {
+		Com_Memset( &ev, 0, sizeof( ev ) );
+		if ( inputPos + (int)sizeof( in ) > inputSize ) {
+			// that was all
+			ev.evTime = com_frameTime;
+			Cbuf_AddText( "quit\n" );
+			return ev;
+		}
+		Com_Memcpy( &in, inputData + inputPos, sizeof( in ) );
+		inputPos += sizeof( in );
+		ev.evType = LittleLong( in.type );
+		ev.evTime = LittleLong( in.time );
+		ev.evValue = LittleLong( in.value );
+		ev.evValue2 = LittleLong( in.value2 );
+		if ( ev.evType == SE_NONE && !inputStrayed && ev.evValue != Com_InputCheck() ) {
+			inputStrayed = inputFrames + 1;
+		}
+	}
+	return ev;
+}
+#endif
 
 /*
 =================
@@ -1774,7 +1916,11 @@ int Com_EventLoop( void ) {
 	MSG_Init( &buf, bufData, sizeof( bufData ) );
 
 	while ( 1 ) {
+#ifdef USE_NATIVE_X11
+		ev = com_inputLog ? Com_GetInput() : Com_GetEvent();
+#else
 		ev = Com_GetEvent();
+#endif
 
 		// if no more events are available
 		if ( ev.evType == SE_NONE ) {
@@ -2334,6 +2480,9 @@ void Com_Init( char *commandLine ) {
 	FS_InitFilesystem();
 
 	Com_InitJournaling();
+#ifdef USE_NATIVE_X11
+	Com_InitInputLog();
+#endif
 
 	// Add some commands here already so users can use them from config files
 	Cmd_AddCommand ("setenv", Com_Setenv_f);
@@ -2692,6 +2841,12 @@ int Com_TimeVal(int minMsec)
 {
 	int timeVal;
 
+#ifdef USE_NATIVE_X11
+	if ( com_inputLog == 2 ) {		// as fast as it goes
+		return 0;
+	}
+#endif
+
 	timeVal = Sys_Milliseconds() - com_frameTime;
 
 	if(timeVal >= minMsec)
@@ -2714,7 +2869,7 @@ static struct {
 
 int com_gameSteps;		// counted by SV_Frame
 
-static double Com_Msec( void ) {
+double Com_Msec( void ) {
 	struct timeval tv;
 
 	gettimeofday( &tv, NULL );
@@ -2750,6 +2905,115 @@ static void Com_WaitFor( int msec ) {
 	}
 }
 
+// the parts of a frame, by kind of frame
+int com_timingParts;
+static const char *partNames[PART_COUNT] = { "The rest", "Waiting", "Player, AI thinking", "Game step", "Enemies moving",
+	"Traces", "Finding paths", "Bot library", "Building snapshot", "Packing it", "Reading it", "Client game", "Preparing view",
+	"Render thread", "Sound" };
+static double partFrame[PART_COUNT], partMsec[3][PART_COUNT], partLast;
+static int partCalls[3][PART_COUNT], partFrameCalls[PART_COUNT], partFrames[3], partKind;
+static mainPart_t partNow;
+
+mainPart_t Com_Part( mainPart_t part ) {
+	mainPart_t	before = partNow;
+	double		now = Com_Msec();
+
+	partFrame[before] += now - partLast;
+	partLast = now;
+	partNow = part;
+	partFrameCalls[part]++;
+	return before;
+}
+
+#define MAX_TIMED_CALLS		700
+static struct {
+	double	msec;
+	int		calls;
+} timedCalls[2][MAX_TIMED_CALLS];
+
+void Com_CallTimed( int vm, int call, double msec ) {
+	if ( call >= 0 && call < MAX_TIMED_CALLS && msec < 100 ) {
+		timedCalls[vm][call].msec += msec;
+		timedCalls[vm][call].calls++;
+	}
+}
+
+static void Com_ReportCalls( int frames ) {
+	int		vm, i, n;
+
+	for ( vm = 0 ; vm < 2 ; vm++ ) {
+		for ( n = 0 ; n < 16 ; n++ ) {
+			int best = 0;
+
+			for ( i = 1 ; i < MAX_TIMED_CALLS ; i++ ) {
+				if ( timedCalls[vm][i].msec > timedCalls[vm][best].msec ) {
+					best = i;
+				}
+			}
+			if ( !timedCalls[vm][best].calls ) {
+				break;
+			}
+			Com_Printf( "%s call %3d: %6.3f ms, %6.1f times a frame\n", vm ? "Client game" : "Game", best,
+				timedCalls[vm][best].msec / frames, (double)timedCalls[vm][best].calls / frames );
+			timedCalls[vm][best].msec = 0;
+			timedCalls[vm][best].calls = 0;
+		}
+	}
+}
+
+// a frame begins, the last one had this many steps
+static void Com_PartFrame( int steps ) {
+	static cvar_t	*timeParts;
+	int				i, kind;
+	double			all = 0;
+
+	if ( !timeParts ) {
+		timeParts = Cvar_Get( "com_timeParts", "0", 0 );
+	}
+	if ( com_timingParts ) {
+		Com_Part( PART_REST );
+		kind = steps ? 0 : partKind;
+		for ( i = 0 ; i < PART_COUNT ; i++ ) {
+			all += partFrame[i];
+		}
+		if ( all < 100 ) {		// not when loading
+			partFrames[kind]++;
+			for ( i = 0 ; i < PART_COUNT ; i++ ) {
+				partMsec[kind][i] += partFrame[i];
+				partCalls[kind][i] += partFrameCalls[i];
+			}
+		}
+		partKind = steps ? 1 : 2;
+	}
+	Com_Memset( partFrame, 0, sizeof( partFrame ) );
+	Com_Memset( partFrameCalls, 0, sizeof( partFrameCalls ) );
+	partNow = PART_REST;
+	partLast = Com_Msec();
+	com_timingParts = timeParts->integer;
+}
+
+static void Com_ReportParts( void ) {
+	int		i, k;
+	double	all[3] = { 0, 0, 0 };
+
+	if ( !partFrames[0] || !partFrames[1] || !partFrames[2] ) {
+		return;
+	}
+	Com_Printf( "Main thread, part by part, ms (and times) a frame\n" );
+	Com_Printf( "%-20s %16s %16s %16s\n", "", "with a step", "the one after", "others" );
+	Com_Printf( "%-20s %16d %16d %16d\n", "Frames", partFrames[0], partFrames[1], partFrames[2] );
+	for ( i = 0 ; i < PART_COUNT ; i++ ) {
+		Com_Printf( "%-20s", partNames[i] );
+		for ( k = 0 ; k < 3 ; k++ ) {
+			Com_Printf( " %7.2f (%6.1f)", partMsec[k][i] / partFrames[k], (double)partCalls[k][i] / partFrames[k] );
+			all[k] += partMsec[k][i] / partFrames[k];
+		}
+		Com_Printf( "\n" );
+	}
+	Com_Printf( "%-20s %7.2f %16.2f %16.2f\n", "Everything", all[0], all[1], all[2] );
+	Com_ReportCalls( partFrames[0] + partFrames[1] + partFrames[2] );
+}
+
 static struct {
 	int		time, msec;
 } longSteps[8];
@@ -2771,6 +3035,8 @@ static void Com_ReportTimes( void ) {
 			}
 		}
 	}
+	Com_ReportParts();
+	Com_ReportInput();
 	mainTimes.frames = 0;
 }
 #endif
@@ -2818,7 +3084,12 @@ void Com_Frame( void ) {
 	}
 
 #ifdef USE_NATIVE_X11
+	Com_PartFrame( gameSteps );
+	gameSteps = 0;
 	frameStart = Com_Msec();
+	if ( com_timingParts ) {
+		Com_Part( PART_WAITING );
+	}
 #endif
 
 	// Figure out how much time we have
@@ -2876,10 +3147,17 @@ void Com_Frame( void ) {
 	} while(Com_TimeVal(minMsec));
 #ifdef USE_NATIVE_X11
 	waited = Com_Msec() - frameStart;
+	if ( com_timingParts ) {
+		Com_Part( PART_REST );
+	}
 #endif
 
 	IN_Frame();
 	
+#ifdef USE_NATIVE_X11
+	inputFrames++;
+	Com_InputSeed();
+#endif
 	lastTime = com_frameTime;
 	com_frameTime = Com_EventLoop();
 	
