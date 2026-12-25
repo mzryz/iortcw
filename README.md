@@ -189,6 +189,11 @@ Set these in the game's console, in `autoexec.cfg`, or after `./play`, such as `
 **Screen modes:** `r_mode 3` is 640x480, `4` is 800x600 and `6` is 1024x768. Only 640x480 has been played
 fullscreen so far.
 
+**How it fills the screen.** The game asks IRIX which video formats suit your graphics card and monitor, loads
+the one that matches the size, such as `800x600_60`, and your monitor stretches the picture. It prefers 60 Hz, then
+75, then 72; `r_displayRefresh` asks for another rate. If there isn't a format, you get a centred picture with black
+borders. This isn't tied to one kind of graphics card, but only V12 has been tested.
+
 **Why it drops straight from 60 to 30.** IRIX waits for the monitor to swap pictures. A frame that just
 misses one refresh has to wait for the next. `r_copyFrame 1` avoids that.
 
@@ -215,7 +220,7 @@ These lower the quality a little to make things faster, and are what the speeds 
 | `No .../main/pak0.pk3` | The game files aren't where `play` looks. See [Where files go](#where-files-go) |
 | `BUILD FAILED` | Look for the first error in `build.log` |
 | Can't open the display | Log in to the desktop on the machine, and run `xhost +localhost` there |
-| Black borders in fullscreen | `play.log` says why. There may be no video format for that size |
+| Black borders in fullscreen | `play.log` says why. There may be no video format for that size, or a damaged one. On VPro, they are in `/usr/gfx/ucode/ODSY/vof` |
 | Desktop stuck at the wrong size | `/usr/gfx/setmon -n 1600x1200_60`, with your own desktop's format |
 | Flicker or missing graphics | Try `r_occlude 0`, then `r_smp 0` |
 | Monitor shows nothing, or "out of range" | Start with `./play +set r_videoSwitch 0` |
@@ -239,15 +244,15 @@ These lower the quality a little to make things faster, and are what the speeds 
   notice which files use it.
 - **The same code builds on Linux**, without sound, which is handy for testing:
   `make -f Makefile.irix`. Add `+set r_ext_multitexture 0` when you run it, to draw the way VPro does.
-- **Don't call `XSGIvcListVideoFormats`** to list every video format. It has brought down the X server on
-  VPro. Load them by name.
+- **Only list video formats that match the monitor.** Asking `XSGIvcListVideoFormats` for all of them has brought
+  down the X server on VPro.
 
 ## Thanks
 
 - **id Software** and **Gray Matter Interactive** for Return to Castle Wolfenstein, and the
   [iortcw project](https://github.com/iortcw/iortcw) for keeping it alive.
 - **Technomancer**, whose [SDL2 for IRIX](https://github.com/techomancer/SDL/tree/SDL2-irix) showed how to
-  switch video formats reliably.
+  find and switch video formats on any card.
 
 Developed with help from Claude, Anthropic's AI model.
 
