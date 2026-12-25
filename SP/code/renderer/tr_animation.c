@@ -434,13 +434,50 @@ static float sp, sy;
 //static float    cr; // TTimo: unused
 static float cp, cy;
 
+#ifdef USE_NATIVE_X11
+// Each bone needs up to 14 of these.  In single precision they take much less time, and the
+// difference is less than a thousandth of a unit.
+#define BoneSin( x ) sinf( x )
+#define BoneCos( x ) cosf( x )
+
+// AnglesToAxis with those
+static void BoneAxis( const vec3_t angles, vec3_t axis[3] ) {
+	float	angle;
+	float	sr, sp, sy, cr, cp, cy;
+
+	angle = angles[YAW] * ( M_PI * 2 / 360 );
+	sy = sinf( angle );
+	cy = cosf( angle );
+	angle = angles[PITCH] * ( M_PI * 2 / 360 );
+	sp = sinf( angle );
+	cp = cosf( angle );
+	angle = angles[ROLL] * ( M_PI * 2 / 360 );
+	sr = sinf( angle );
+	cr = cosf( angle );
+
+	axis[0][0] = cp * cy;
+	axis[0][1] = cp * sy;
+	axis[0][2] = -sp;
+	axis[1][0] = sr * sp * cy - cr * sy;
+	axis[1][1] = sr * sp * sy + cr * cy;
+	axis[1][2] = sr * cp;
+	axis[2][0] = cr * sp * cy + sr * sy;
+	axis[2][1] = cr * sp * sy - sr * cy;
+	axis[2][2] = cr * cp;
+}
+#else
+#define BoneSin( x ) sin( x )
+#define BoneCos( x ) cos( x )
+#define BoneAxis AnglesToAxis
+#endif
+
 static ID_INLINE void LocalAngleVector( vec3_t angles, vec3_t forward ) {
 	LAVangle = angles[YAW] * ( M_PI * 2 / 360 );
-	sy = sin( LAVangle );
-	cy = cos( LAVangle );
+	sy = BoneSin( LAVangle );
+	cy = BoneCos( LAVangle );
 	LAVangle = angles[PITCH] * ( M_PI * 2 / 360 );
-	sp = sin( LAVangle );
-	cp = cos( LAVangle );
+	sp = BoneSin( LAVangle );
+	cp = BoneCos( LAVangle );
 
 	forward[0] = cp * cy;
 	forward[1] = cp * sy;
@@ -619,7 +656,7 @@ static void R_CalcBone( mdsHeader_t *header, const refEntity_t *refent, int bone
 		}
 	}
 #endif
-	AnglesToAxis( angles, bonePtr->matrix );
+	BoneAxis( angles, bonePtr->matrix );
 
 	// translation
 	if ( parentBone ) {
@@ -784,7 +821,7 @@ static void R_CalcBoneLerp( mdsHeader_t *header, const refEntity_t *refent, int 
 		}
 
 	}
-	AnglesToAxis( angles, bonePtr->matrix );
+	BoneAxis( angles, bonePtr->matrix );
 
 	if ( parentBone ) {
 
@@ -1035,7 +1072,19 @@ static void R_CalcBones( mdsHeader_t *header, const refEntity_t *refent, int *bo
 	}
 
 	// backup the final bones
+#ifdef USE_NATIVE_X11
+	// only those that may have changed, as a tag needs few of them
+	for ( i = 0, boneRefs = boneList ; i < numBones ; i++, boneRefs++ ) {
+		oldBones[*boneRefs] = bones[*boneRefs];
+	}
+	for ( i = 0 ; i < header->numBones ; i++ ) {
+		if ( newBones[i] ) {		// parents that aren't in the list
+			oldBones[i] = bones[i];
+		}
+	}
+#else
 	memcpy( oldBones, bones, sizeof( bones[0] ) * header->numBones );
+#endif
 }
 
 #ifdef DBG_PROFILE_BONES

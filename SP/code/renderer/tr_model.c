@@ -2133,6 +2133,11 @@ int R_LerpTag( orientation_t *tag, const refEntity_t *refent, const char *tagNam
 		mdcTag_t    *cstart, *cend;
 
 		retval = R_GetMDCTag( (byte *)model->mdc[0], startFrame, tagName, startIndex, &cstart );
+#ifdef USE_NATIVE_X11
+		if ( endFrame == startFrame ) {
+			cend = cstart;
+		} else
+#endif
 		R_GetMDCTag( (byte *)model->mdc[0], endFrame, tagName, startIndex, &cend );
 
 		// uncompress the MDC tags into MD3 style tags
@@ -2145,6 +2150,11 @@ int R_LerpTag( orientation_t *tag, const refEntity_t *refent, const char *tagNam
 			}
 
 			AnglesToAxis( sangles, ustart.axis );
+#ifdef USE_NATIVE_X11
+			if ( cstart == cend ) {		// often, as most of these don't move
+				AxisCopy( ustart.axis, uend.axis );
+			} else
+#endif
 			AnglesToAxis( eangles, uend.axis );
 
 			start = &ustart;

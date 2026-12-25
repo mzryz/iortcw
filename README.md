@@ -193,6 +193,8 @@ shorter (20.2 to 18.5 ms), the ones after 1.3 ms, and the others 0.3 ms.
 - The enemies' code reset 2,048 records several times for each step of the game, but only used a few.
 - Fog and other drawing settings are only sent to the graphics card when they change.
 - Hidden parts of cloudy skies aren't drawn.
+- To place a head or a weapon on a character, only the few bones it needs are copied, not all 70. This saves about
+  0.1 ms a frame.
 - To see whether a lamp's glow is hidden, the game reads a point back from the graphics card, which has to finish
   everything else first. That now happens five times a second for each lamp instead of in every frame.
 
