@@ -25,10 +25,20 @@ It needs IRIX 6.5, OpenGL graphics, an R5000, R8000, R10000 or later processor, 
 
        inst -a -f iortcw-1.0-irix.tardist
 
-2. Copy the game's files, as root. If your game has a `scripts` folder in `main`, copy that too:
+2. Copy the game's files to one of these places. If your game has a `scripts` folder in `main`, copy that too.
+
+   **Only for you**, in your home folder. You don't need to be root:
+
+       mkdir -p ~/.iortcw/main
+       cp pak0.pk3 sp_pak*.pk3 ~/.iortcw/main
+
+   **For everyone who uses the machine**, as root:
 
        cp pak0.pk3 sp_pak*.pk3 /usr/local/games/iortcw/main
        chmod 644 /usr/local/games/iortcw/main/*.pk3
+
+   If they're already somewhere else, you can leave them there. Start the game once in a terminal with `RTCW` set to
+   the folder that *contains* `main`, and it remembers that: `env RTCW=/usr/games/rtcw /usr/local/bin/iortcw`
 
 3. Log out of the desktop and in again. Then choose **Find > Games** on the Toolchest and open **Wolfenstein**,
    or run `/usr/local/bin/iortcw`.
